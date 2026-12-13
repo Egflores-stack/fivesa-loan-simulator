@@ -1,15 +1,17 @@
-﻿// API para comunicarse con el backend del dashboard
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+﻿import { getActiveCompanyHeader } from './companyApi';
+import { clearStoredToken, getStoredToken } from './postgresAuth';
 
-const AUTH_STORAGE_KEY = 'authToken';
+// API para comunicarse con el backend del dashboard
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 
-// Obtener token del localStorage
-const getToken = () => localStorage.getItem(AUTH_STORAGE_KEY);
+// Obtener token del storage
+const getToken = () => getStoredToken();
 
-// Configurar headers con autenticacion
+// Configurar headers con autenticacion y empresa activa
 const getAuthHeaders = () => ({
   'Content-Type': 'application/json',
-  'Authorization': `Bearer ${getToken()}`
+  'Authorization': `Bearer ${getToken()}`,
+  ...getActiveCompanyHeader(),
 });
 
 export class ApiRequestError extends Error {
@@ -33,7 +35,7 @@ const handleResponse = async (response) => {
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: 'Error de conexion' }));
     if (response.status === 401) {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
+      clearStoredToken();
       if (window.location.pathname !== '/login') {
         window.location.replace('/login');
       }
@@ -160,6 +162,21 @@ export const createClient = async (clientData) => {
     return await handleResponse(response);
   } catch (error) {
     console.error('Error creando cliente:', error);
+    throw error;
+  }
+};
+
+// Actualizar cliente existente
+export const updateClient = async (clientId, clientData) => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/clients/${clientId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(clientData)
+    });
+    return await handleResponse(response);
+  } catch (error) {
+    console.error('Error actualizando cliente:', error);
     throw error;
   }
 };

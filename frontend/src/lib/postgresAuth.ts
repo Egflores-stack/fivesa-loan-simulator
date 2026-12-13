@@ -7,14 +7,34 @@ export interface PostgresUser {
   last_name?: string;
   full_name?: string;
   role: string;
+  empresa_id?: number | null;
+  empresa_nombre?: string;
+  empresa_codigo?: string;
   is_super_admin?: boolean;
   created_at?: string;
 }
 
-// Configuracion de la API
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 
-// Funcion para login
+export const AUTH_STORAGE_KEY = 'authToken';
+
+export const getStoredToken = (): string | null =>
+  localStorage.getItem(AUTH_STORAGE_KEY) || sessionStorage.getItem(AUTH_STORAGE_KEY);
+
+export const clearStoredToken = () => {
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+  sessionStorage.removeItem(AUTH_STORAGE_KEY);
+};
+
+export const saveStoredToken = (token: string, remember = true) => {
+  clearStoredToken();
+  if (remember) {
+    localStorage.setItem(AUTH_STORAGE_KEY, token);
+  } else {
+    sessionStorage.setItem(AUTH_STORAGE_KEY, token);
+  }
+};
+
 export const loginWithPostgres = async (credentials: {
   username: string;
   password: string;
@@ -36,7 +56,6 @@ export const loginWithPostgres = async (credentials: {
   return { token: data.token, user: data.user };
 };
 
-// Funcion para obtener usuario actual
 export const getCurrentUser = async (token: string): Promise<PostgresUser> => {
   const response = await fetch(`${API_URL}/auth/profile`, {
     headers: {
@@ -52,7 +71,6 @@ export const getCurrentUser = async (token: string): Promise<PostgresUser> => {
   return data.user;
 };
 
-// Funcion para logout (el backend no expone logout, se maneja local)
 export const logoutFromPostgres = async (): Promise<void> => {
   return;
 };

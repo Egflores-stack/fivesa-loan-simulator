@@ -13,14 +13,19 @@ const parseProfileExtras = (rawEstadoCivil) => {
   }
 };
 
+const formatFullName = (nombres = '', apellidos = '') => {
+  const cleanLast = String(apellidos || '').trim() === '.' ? '' : String(apellidos || '').trim();
+  return `${String(nombres || '').trim()} ${cleanLast}`.trim();
+};
+
 const normalizeClient = (row) => ({
   ...(parseProfileExtras(row.estado_civil)),
   ...row,
-  full_name: `${row.nombres} ${row.apellidos}`.trim(),
+  full_name: formatFullName(row.nombres, row.apellidos),
   first_name: row.nombres,
-  last_name: row.apellidos,
+  last_name: String(row.apellidos || '').trim() === '.' ? '' : row.apellidos,
   dpi: row.identificacion,
-  nombre: `${row.nombres} ${row.apellidos}`.trim(),
+  nombre: formatFullName(row.nombres, row.apellidos),
   cedula: row.identificacion,
   telefono_1: row.telefono,
   monthly_income: row.ingreso_mensual,
@@ -31,19 +36,19 @@ const normalizeClient = (row) => ({
 export const registerClient = async (req, res) => {
   try {
     const userId = req.userId;
+    const empresaId = req.empresaId;
     const identificacion = req.body.identificacion ?? req.body.dpi;
     const nombres = req.body.nombres ?? req.body.first_name;
-    const apellidos = req.body.apellidos ?? req.body.last_name;
+    const apellidos = req.body.apellidos ?? req.body.last_name ?? '';
 
-    if (!identificacion || !nombres || !apellidos) {
+    if (!identificacion || !nombres) {
       return res.status(400).json({
         success: false,
         code: 'VALIDATION_ERROR',
-        message: 'identificacion, nombres y apellidos son obligatorios',
+        message: 'identificacion y nombres son obligatorios',
         fieldErrors: {
           ...(identificacion ? {} : { identificacion: 'La identificacion es obligatoria' }),
           ...(nombres ? {} : { nombres: 'Los nombres son obligatorios' }),
-          ...(apellidos ? {} : { apellidos: 'Los apellidos son obligatorios' }),
         },
       });
     }
@@ -53,18 +58,17 @@ export const registerClient = async (req, res) => {
     const encodedEstadoCivil = JSON.stringify({
       fivesa_profile: fivesaProfile,
     });
-    const cod_empresa = req.cod_empresa;
 
     const existingIdentification = await query(
-      'SELECT id FROM cl.clientes WHERE identificacion = $1 AND cod_empresa = $2',
-      [identificacion, cod_empresa],
+      'SELECT id FROM cl.clientes WHERE empresa_id = $1 AND identificacion = $2',
+      [empresaId, identificacion],
     );
 
     if (existingIdentification.rowCount > 0) {
       return res.status(400).json({
         success: false,
         code: 'DUPLICATE_IDENTIFICACION',
-        message: 'Ya existe un cliente con esta identificacion en su empresa',
+        message: 'Ya existe un cliente con esta identificacion en esta empresa',
         fieldErrors: {
           identificacion: 'La cedula ya existe',
         },
@@ -73,15 +77,15 @@ export const registerClient = async (req, res) => {
 
     if (email) {
       const existingEmail = await query(
-        'SELECT id FROM cl.clientes WHERE email = $1 AND cod_empresa = $2',
-        [email, cod_empresa],
+        'SELECT id FROM cl.clientes WHERE empresa_id = $1 AND LOWER(email) = LOWER($2)',
+        [empresaId, email],
       );
 
       if (existingEmail.rowCount > 0) {
         return res.status(400).json({
           success: false,
           code: 'DUPLICATE_EMAIL',
-          message: 'Ya existe un cliente con este email en su empresa',
+          message: 'Ya existe un cliente con este email en esta empresa',
           fieldErrors: {
             email: 'El correo ya existe',
           },
@@ -91,12 +95,13 @@ export const registerClient = async (req, res) => {
 
     const result = await query(
       `INSERT INTO cl.clientes
-       (identificacion, tipo_identificacion, nombres, apellidos, fecha_nacimiento, genero, telefono, email, direccion,
-        ocupacion, ingreso_mensual, estado_civil, asesor_id, cod_empresa)
+       (empresa_id, identificacion, tipo_identificacion, nombres, apellidos, fecha_nacimiento, genero, telefono, email, direccion,
+        ocupacion, ingreso_mensual, estado_civil, asesor_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-       RETURNING id, identificacion, tipo_identificacion, nombres, apellidos, fecha_nacimiento, genero, telefono,
-                 email, direccion, ocupacion, ingreso_mensual, estado_civil, activo, creado_en, asesor_id, cod_empresa`,
+       RETURNING id, empresa_id, identificacion, tipo_identificacion, nombres, apellidos, fecha_nacimiento, genero, telefono,
+                 email, direccion, ocupacion, ingreso_mensual, estado_civil, activo, creado_en, asesor_id`,
       [
+        empresaId,
         identificacion,
         req.body.tipo_identificacion ?? 'DNI',
         nombres,
@@ -110,7 +115,6 @@ export const registerClient = async (req, res) => {
         req.body.ingreso_mensual ?? req.body.monthly_income ?? null,
         encodedEstadoCivil,
         userId,
-        cod_empresa
       ],
     );
 
@@ -137,13 +141,13 @@ export const registerClient = async (req, res) => {
       success: false,
       code: 'INTERNAL_ERROR',
       message: 'Error registrando cliente',
-      error: error.message,
     });
   }
 };
 
 export const checkClientExists = async (req, res) => {
   try {
+    const empresaId = req.empresaId;
     const identificacion = String(req.query.identificacion ?? '').trim();
     const email = String(req.query.email ?? '').trim();
 
@@ -160,16 +164,16 @@ export const checkClientExists = async (req, res) => {
 
     if (identificacion) {
       const result = await query(
-        'SELECT id FROM cl.clientes WHERE identificacion = $1 AND cod_empresa = $2 LIMIT 1',
-        [identificacion, req.cod_empresa],
+        'SELECT id FROM cl.clientes WHERE empresa_id = $1 AND identificacion = $2 LIMIT 1',
+        [empresaId, identificacion],
       );
       byIdentification = result.rows[0] ?? null;
     }
 
     if (email) {
       const result = await query(
-        'SELECT id FROM cl.clientes WHERE email = $1 AND cod_empresa = $2 LIMIT 1',
-        [email, req.cod_empresa],
+        'SELECT id FROM cl.clientes WHERE empresa_id = $1 AND LOWER(email) = LOWER($2) LIMIT 1',
+        [empresaId, email],
       );
       byEmail = result.rows[0] ?? null;
     }
@@ -186,20 +190,20 @@ export const checkClientExists = async (req, res) => {
       success: false,
       code: 'INTERNAL_ERROR',
       message: 'Error validando cliente',
-      error: error.message,
     });
   }
 };
 
 export const getAllClients = async (req, res) => {
   try {
+    const empresaId = req.empresaId;
     const search = (req.query.search ?? '').toString().trim();
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
     const offset = (page - 1) * limit;
 
-    let whereClause = 'WHERE c.cod_empresa = $1';
-    const params = [req.cod_empresa];
+    let whereClause = 'WHERE c.empresa_id = $1';
+    const params = [empresaId];
 
     if (search) {
       params.push(`%${search}%`);
@@ -213,7 +217,7 @@ export const getAllClients = async (req, res) => {
     params.push(offset);
 
     const clientsResult = await query(
-      `SELECT c.id, c.identificacion, c.tipo_identificacion, c.nombres, c.apellidos,
+      `SELECT c.id, c.empresa_id, c.identificacion, c.tipo_identificacion, c.nombres, c.apellidos,
               c.fecha_nacimiento, c.genero, c.telefono, c.email, c.direccion,
               c.ocupacion, c.ingreso_mensual, c.estado_civil, c.activo, c.creado_en, c.asesor_id
        FROM cl.clientes c
@@ -223,15 +227,13 @@ export const getAllClients = async (req, res) => {
       params,
     );
 
-    const countParams = [req.cod_empresa];
-    if (search) countParams.push(`%${search}%`);
-
+    const countParams = search ? [empresaId, `%${search}%`] : [empresaId];
     const countResult = await query(
       `SELECT COUNT(*)::int AS total
        FROM cl.clientes c
-       WHERE c.cod_empresa = $1
+       WHERE c.empresa_id = $1
        ${search
-         ? ` AND (c.nombres ILIKE $2 OR c.apellidos ILIKE $2 OR c.email ILIKE $2 OR c.identificacion ILIKE $2)`
+         ? `AND (c.nombres ILIKE $2 OR c.apellidos ILIKE $2 OR c.email ILIKE $2 OR c.identificacion ILIKE $2)`
          : ''}`,
       countParams,
     );
@@ -250,13 +252,13 @@ export const getAllClients = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error obteniendo clientes',
-      error: error.message,
     });
   }
 };
 
 export const getClientById = async (req, res) => {
   try {
+    const empresaId = req.empresaId;
     const clientId = parseInt(req.params.id, 10);
 
     const result = await query(
@@ -264,14 +266,14 @@ export const getClientById = async (req, res) => {
               (u.nombres || ' ' || u.apellidos) AS asesor_nombre
        FROM cl.clientes c
        LEFT JOIN us.usuarios u ON u.id = c.asesor_id
-       WHERE c.id = $1 AND c.cod_empresa = $2`,
-      [clientId, req.cod_empresa],
+       WHERE c.id = $1 AND c.empresa_id = $2`,
+      [clientId, empresaId],
     );
 
     if (result.rowCount === 0) {
       return res.status(404).json({
         success: false,
-        message: 'Cliente no encontrado o no pertenece a su empresa',
+        message: 'Cliente no encontrado',
       });
     }
 
@@ -279,9 +281,9 @@ export const getClientById = async (req, res) => {
       `SELECT id, codigo, monto_solicitado, tasa_interes, plazo_meses,
               tipo_credito, estado, fecha_solicitud, fecha_aprobacion
        FROM op.creditos
-       WHERE cliente_id = $1 AND cod_empresa = $2
+       WHERE cliente_id = $1 AND empresa_id = $2
        ORDER BY fecha_solicitud DESC`,
-      [clientId, req.cod_empresa],
+      [clientId, empresaId],
     );
 
     res.json({
@@ -294,13 +296,13 @@ export const getClientById = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error obteniendo cliente',
-      error: error.message,
     });
   }
 };
 
 export const updateClient = async (req, res) => {
   try {
+    const empresaId = req.empresaId;
     const clientId = parseInt(req.params.id, 10);
 
     const fieldMap = {
@@ -330,7 +332,7 @@ export const updateClient = async (req, res) => {
 
     for (const [key, value] of Object.entries(req.body)) {
       const column = fieldMap[key];
-      if (column) {
+      if (column && key !== 'estado_civil') {
         values.push(value);
         setClause.push(`${column} = $${values.length}`);
       }
@@ -338,6 +340,9 @@ export const updateClient = async (req, res) => {
 
     if (req.body.fivesa_profile && typeof req.body.fivesa_profile === 'object') {
       values.push(JSON.stringify({ fivesa_profile: req.body.fivesa_profile }));
+      setClause.push(`estado_civil = $${values.length}`);
+    } else if (req.body.estado_civil !== undefined) {
+      values.push(req.body.estado_civil);
       setClause.push(`estado_civil = $${values.length}`);
     }
 
@@ -349,14 +354,14 @@ export const updateClient = async (req, res) => {
     }
 
     values.push(clientId);
-    values.push(req.cod_empresa);
+    values.push(empresaId);
 
     const result = await query(
       `UPDATE cl.clientes
        SET ${setClause.join(', ')}
-       WHERE id = $${values.length - 1} AND cod_empresa = $${values.length}
-       RETURNING id, identificacion, tipo_identificacion, nombres, apellidos, fecha_nacimiento, genero, telefono,
-                 email, direccion, ocupacion, ingreso_mensual, estado_civil, activo, creado_en, asesor_id, cod_empresa`,
+       WHERE id = $${values.length - 1} AND empresa_id = $${values.length}
+       RETURNING id, empresa_id, identificacion, tipo_identificacion, nombres, apellidos, fecha_nacimiento, genero, telefono,
+                 email, direccion, ocupacion, ingreso_mensual, estado_civil, activo, creado_en, asesor_id`,
       values,
     );
 
@@ -377,7 +382,6 @@ export const updateClient = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error actualizando cliente',
-      error: error.message,
     });
   }
 };

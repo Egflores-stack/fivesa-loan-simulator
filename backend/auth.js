@@ -2,6 +2,14 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { query } from './db.js';
 
+export const getJwtSecret = () => {
+    const secret = String(process.env.JWT_SECRET || '').trim();
+    if (!secret) {
+        throw new Error('JWT_SECRET es obligatorio y no está configurado');
+    }
+    return secret;
+};
+
 const getDemoAccessStatus = () => {
     const enabled = String(process.env.DEMO_MODE_ENABLED || '').trim().toLowerCase() === 'true';
     const expiresAtRaw = String(process.env.DEMO_MODE_EXPIRES_AT || '').trim();
@@ -37,7 +45,7 @@ const ensureDemoAccess = () => {
 };
 
 const getSuperAdminUsername = () =>
-    String(process.env.SUPER_ADMIN_USERNAME || 'emathews').trim().toLowerCase();
+    String(process.env.SUPER_ADMIN_USERNAME || process.env.ADMIN_INITIAL_USERNAME || 'admin').trim().toLowerCase();
 
 export const isSuperAdminIdentity = (username, email) => {
     const expected = getSuperAdminUsername();
@@ -92,15 +100,53 @@ export const normalizeRoleForStorage = (role, authSource) => {
 };
 
 export const isAdminRole = (role) => normalizeRoleForClient(role) === 'Administrador';
+export const requireAdmin = (req, res, next) => {
+    if (!isAdminRole(req.userRole)) {
+        return res.status(403).json({ message: 'Acceso denegado: se requiere rol Administrador' });
+    }
+    next();
+};
 export const canAuthorizeLoans = (role) => {
     const normalized = normalizeRoleForClient(role);
     return normalized === 'Administrador' || normalized === 'Supervisor';
 };
 
-const buildUserResponse = (user = {}) => {
+const getDefaultCompany = async () => {
+    try {
+        const result = await query(
+            `SELECT id, codigo, nombre, moneda_codigo, moneda_locale, tipo_cambio
+             FROM pa.empresas
+             WHERE activo = true
+             ORDER BY CASE WHEN UPPER(codigo) = 'CREDIA' THEN 0 ELSE 1 END, id ASC
+             LIMIT 1`
+        );
+        return result.rows[0] || null;
+    } catch {
+        return null;
+    }
+};
+
+const getCompanyById = async (empresaId) => {
+    if (!empresaId) return null;
+    try {
+        const result = await query(
+            `SELECT id, codigo, nombre, moneda_codigo, moneda_locale, tipo_cambio, activo
+             FROM pa.empresas
+             WHERE id = $1
+             LIMIT 1`,
+            [empresaId]
+        );
+        return result.rows[0] || null;
+    } catch {
+        return null;
+    }
+};
+
+const buildUserResponse = (user = {}, company = null) => {
     const firstName = user.first_name || '';
     const lastName = user.last_name || '';
     const fullName = `${firstName} ${lastName}`.trim();
+    const empresaId = user.empresa_id ?? company?.id ?? null;
 
     return {
         id: user.id,
@@ -110,7 +156,9 @@ const buildUserResponse = (user = {}) => {
         last_name: lastName,
         role: normalizeRoleForClient(user.role),
         full_name: fullName,
-        cod_empresa: user.cod_empresa || 'MAIN',
+        empresa_id: empresaId,
+        empresa_nombre: user.empresa_nombre || company?.nombre || '',
+        empresa_codigo: user.empresa_codigo || company?.codigo || '',
         is_super_admin: isSuperAdminIdentity(user.username, user.email),
         is_active: user.is_active,
         created_at: user.created_at,
@@ -120,7 +168,7 @@ const buildUserResponse = (user = {}) => {
 // Registrar usuario
 export const register = async (req, res) => {
     try {
-        const { username, email, password, first_name, last_name, role = 'asesor', cod_empresa = 'MAIN' } = req.body;
+        const { username, email, password, first_name, last_name, role = 'asesor' } = req.body;
         const authSource = await resolveAuthSource();
         const storageRole = normalizeRoleForStorage(role, authSource);
 
@@ -143,22 +191,26 @@ export const register = async (req, res) => {
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
         
+        const defaultCompany = await getDefaultCompany();
+        const targetCompanyId = Number(req.body.empresa_id || req.empresaId || defaultCompany?.id || 0) || null;
+
         // Insertar usuario
         const result = authSource === 'us.usuarios'
             ? await query(
-                `INSERT INTO us.usuarios (usuario, email, password_hash, rol, nombres, apellidos, activo, cod_empresa, creado_en, actualizado_en)
-                 VALUES ($1, $2, $3, $4, $5, $6, true, $7, NOW(), NOW())
-                 RETURNING id, usuario AS username, email, nombres AS first_name, apellidos AS last_name, rol AS role, activo AS is_active, cod_empresa, creado_en AS created_at`,
-                [normalizedUsername, email, hashedPassword, storageRole, first_name || '', last_name || '', cod_empresa]
+                `INSERT INTO us.usuarios (empresa_id, usuario, email, password_hash, rol, nombres, apellidos, activo, creado_en, actualizado_en)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, true, NOW(), NOW())
+                 RETURNING id, empresa_id, usuario AS username, email, nombres AS first_name, apellidos AS last_name, rol AS role, activo AS is_active, creado_en AS created_at`,
+                [targetCompanyId, normalizedUsername, email, hashedPassword, storageRole, first_name || '', last_name || '']
             )
             : await query(
-                `INSERT INTO users (email, password_hash, first_name, last_name, role, cod_empresa, created_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, NOW())
-                 RETURNING id, split_part(email, '@', 1) AS username, email, first_name, last_name, role, is_active, cod_empresa, created_at`,
-                [email, hashedPassword, first_name || '', last_name || '', storageRole, cod_empresa]
+                `INSERT INTO users (email, password_hash, first_name, last_name, role, created_at)
+                 VALUES ($1, $2, $3, $4, $5, NOW())
+                 RETURNING id, split_part(email, '@', 1) AS username, email, first_name, last_name, role, is_active, created_at`,
+                [email, hashedPassword, first_name || '', last_name || '', storageRole]
             );
         
-        const newUser = buildUserResponse(result.rows[0]);
+        const assignedCompany = await getCompanyById(result.rows[0]?.empresa_id || targetCompanyId);
+        const newUser = buildUserResponse(result.rows[0], assignedCompany);
         
         res.status(201).json({ 
             message: 'Usuario registrado exitosamente',
@@ -166,7 +218,7 @@ export const register = async (req, res) => {
         });
     } catch (error) {
         console.error('Error en registro:', error);
-        res.status(500).json({ message: 'Error en el servidor', error: error.message });
+        res.status(500).json({ message: 'Error en el servidor' });
     }
 };
 
@@ -186,15 +238,18 @@ export const login = async (req, res) => {
         // Buscar usuario por username con compatibilidad por email
         const result = authSource === 'us.usuarios'
             ? await query(
-                `SELECT id, usuario AS username, email, password_hash, rol AS role, nombres AS first_name, apellidos AS last_name, activo AS is_active, cod_empresa
-                 FROM us.usuarios
-                 WHERE activo = true
-                   AND (LOWER(usuario) = $1 OR LOWER(email) = $1)
+                `SELECT u.id, u.empresa_id, u.usuario AS username, u.email, u.password_hash,
+                        u.rol AS role, u.nombres AS first_name, u.apellidos AS last_name, u.activo AS is_active,
+                        e.nombre AS empresa_nombre, e.codigo AS empresa_codigo
+                 FROM us.usuarios u
+                 LEFT JOIN pa.empresas e ON e.id = u.empresa_id
+                 WHERE u.activo = true
+                   AND (LOWER(u.usuario) = $1 OR LOWER(u.email) = $1)
                  LIMIT 1`,
                 [identifier]
             )
             : await query(
-                `SELECT id, split_part(email, '@', 1) AS username, email, password_hash, role, first_name, last_name, is_active, cod_empresa
+                `SELECT id, split_part(email, '@', 1) AS username, email, password_hash, role, first_name, last_name, is_active
                  FROM users
                  WHERE is_active = true
                    AND (
@@ -217,17 +272,22 @@ export const login = async (req, res) => {
             return res.status(400).json({ message: 'Credenciales inválidas' });
         }
         
+        const userCompany = user.empresa_id
+            ? await getCompanyById(user.empresa_id)
+            : await getDefaultCompany();
+        const effectiveCompanyId = userCompany?.id ?? null;
+
         // Generar token JWT
-        const normalizedUser = buildUserResponse(user);
+        const normalizedUser = buildUserResponse(user, userCompany);
         const token = jwt.sign(
             {
                 userId: user.id,
+                empresaId: effectiveCompanyId,
                 email: normalizedUser.email,
                 username: normalizedUser.username,
                 role: normalizedUser.role,
-                cod_empresa: normalizedUser.cod_empresa,
             },
-            process.env.JWT_SECRET || 'credia_jwt_secret_key_2024_super_segura',
+            getJwtSecret(),
             { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
         );
         
@@ -241,7 +301,7 @@ export const login = async (req, res) => {
             return res.status(403).json({ message: error.message, code: error.code });
         }
         console.error('Error en login:', error);
-        res.status(500).json({ message: 'Error en el servidor', error: error.message });
+        res.status(500).json({ message: 'Error en el servidor' });
     }
 };
 
@@ -251,13 +311,16 @@ export const getProfile = async (req, res) => {
         const authSource = await resolveAuthSource();
         const result = authSource === 'us.usuarios'
             ? await query(
-                `SELECT id, usuario AS username, email, nombres AS first_name, apellidos AS last_name, rol AS role, activo AS is_active, cod_empresa, creado_en AS created_at
-                 FROM us.usuarios
-                 WHERE id = $1`,
+                `SELECT u.id, u.empresa_id, u.usuario AS username, u.email, u.nombres AS first_name,
+                        u.apellidos AS last_name, u.rol AS role, u.activo AS is_active, u.creado_en AS created_at,
+                        e.nombre AS empresa_nombre, e.codigo AS empresa_codigo
+                 FROM us.usuarios u
+                 LEFT JOIN pa.empresas e ON e.id = u.empresa_id
+                 WHERE u.id = $1`,
                 [req.userId]
             )
             : await query(
-                "SELECT id, email, split_part(email, '@', 1) AS username, first_name, last_name, role, is_active, cod_empresa, created_at FROM users WHERE id = $1",
+                "SELECT id, email, split_part(email, '@', 1) AS username, first_name, last_name, role, is_active, created_at FROM users WHERE id = $1",
                 [req.userId]
             );
         
@@ -265,7 +328,11 @@ export const getProfile = async (req, res) => {
             return res.status(404).json({ message: 'Usuario no encontrado' });
         }
         
-        res.json({ user: buildUserResponse(result.rows[0]) });
+        const row = result.rows[0];
+        const company = row.empresa_id
+            ? await getCompanyById(row.empresa_id)
+            : await getDefaultCompany();
+        res.json({ user: buildUserResponse(row, company) });
     } catch (error) {
         res.status(500).json({ message: 'Error en el servidor' });
     }
@@ -336,7 +403,7 @@ export const changePassword = async (req, res) => {
         res.json({ message: 'Clave actualizada correctamente' });
     } catch (error) {
         console.error('Error cambiando clave:', error);
-        res.status(500).json({ message: 'Error en el servidor', error: error.message });
+        res.status(500).json({ message: 'Error en el servidor' });
     }
 };
 
@@ -357,12 +424,32 @@ export const verifyToken = async (req, res, next) => {
             return res.status(401).json({ message: 'Acceso denegado - Token no válido' });
         }
         
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'credia_jwt_secret_key_2024_super_segura');
+        const decoded = jwt.verify(token, getJwtSecret());
         req.userId = decoded.userId;
         req.userEmail = decoded.email;
         req.userUsername = decoded.username || decoded.email?.split('@')[0];
         req.userRole = normalizeRoleForClient(decoded.role);
-        req.cod_empresa = decoded.cod_empresa || 'MAIN';
+        req.isSuperAdmin = isSuperAdminIdentity(req.userUsername, req.userEmail);
+
+        let resolvedEmpresaId = Number(decoded.empresaId || 0) || null;
+
+        if (!resolvedEmpresaId) {
+            const defaultCompany = await getDefaultCompany();
+            resolvedEmpresaId = defaultCompany?.id ?? null;
+        }
+
+        const requestedCompanyHeader = req.headers['x-company-id'];
+        if (req.isSuperAdmin && requestedCompanyHeader) {
+            const headerCompanyId = parseInt(String(requestedCompanyHeader), 10);
+            if (Number.isInteger(headerCompanyId) && headerCompanyId > 0) {
+                const company = await getCompanyById(headerCompanyId);
+                if (company && company.activo !== false) {
+                    resolvedEmpresaId = company.id;
+                }
+            }
+        }
+
+        req.empresaId = resolvedEmpresaId;
         next();
     } catch (error) {
         if (error?.code === 'DEMO_ACCESS_EXPIRED') {
