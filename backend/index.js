@@ -48,6 +48,14 @@ import {
 } from './controllers/companyController.js';
 import { getDashboardStats } from './controllers/dashboardController.js';
 
+import {
+    uploadDocumentMetadata,
+    getClientDocuments,
+    deleteDocument
+} from './controllers/documentController.js';
+
+import { getRiskMetrics } from './controllers/riskController.js';
+
 dotenv.config();
 
 try {
@@ -111,6 +119,7 @@ app.get('/api/parameters/active', verifyToken, getActiveParameters);
 
 // Dashboard
 app.get('/api/dashboard/stats', verifyToken, getDashboardStats);
+app.get('/api/dashboard/risk', verifyToken, getRiskMetrics);
 
 // Clientes
 app.post('/api/clients', verifyToken, registerClient);
@@ -118,6 +127,9 @@ app.get('/api/clients', verifyToken, getAllClients);
 app.get('/api/clients/exists', verifyToken, checkClientExists);
 app.get('/api/clients/:id', verifyToken, getClientById);
 app.put('/api/clients/:id', verifyToken, updateClient);
+app.get('/api/clients/:cliente_id/documents', verifyToken, getClientDocuments);
+app.post('/api/documents', verifyToken, uploadDocumentMetadata);
+app.delete('/api/documents/:id', verifyToken, deleteDocument);
 
 // Préstamos
 app.post('/api/loans/calculate', verifyToken, calculateLoan);

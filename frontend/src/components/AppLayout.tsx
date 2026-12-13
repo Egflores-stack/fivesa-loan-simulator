@@ -54,6 +54,7 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
     ? [
         ...navItems.slice(0, 5),
         { to: "/authorizations", label: "Autorizaciones", icon: Shield },
+        { to: "/risk", label: "Riesgo de Cartera", icon: Shield },
         ...navItems.slice(5),
       ]
     : navItems;

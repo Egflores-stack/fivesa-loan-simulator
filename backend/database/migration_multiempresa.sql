@@ -58,6 +58,20 @@ ALTER TABLE op.creditos ADD COLUMN IF NOT EXISTS empresa_id integer REFERENCES p
 ALTER TABLE op.amortizaciones ADD COLUMN IF NOT EXISTS empresa_id integer REFERENCES pa.empresas(id);
 ALTER TABLE pa.parametros ADD COLUMN IF NOT EXISTS empresa_id integer REFERENCES pa.empresas(id);
 
+CREATE TABLE IF NOT EXISTS cl.documentos (
+    id SERIAL PRIMARY KEY,
+    empresa_id integer REFERENCES pa.empresas(id),
+    cliente_id integer NOT NULL REFERENCES cl.clientes(id) ON DELETE CASCADE,
+    tipo_documento character varying(50) NOT NULL,
+    nombre_archivo character varying(255),
+    mimetype character varying(100),
+    size_bytes integer,
+    storage_path text NOT NULL,
+    metadata jsonb DEFAULT '{}'::jsonb,
+    created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE cl.documentos ADD COLUMN IF NOT EXISTS empresa_id integer REFERENCES pa.empresas(id);
+
 DROP TRIGGER IF EXISTS empresas_actualizar_timestamp ON pa.empresas;
 CREATE TRIGGER empresas_actualizar_timestamp
     BEFORE UPDATE ON pa.empresas
