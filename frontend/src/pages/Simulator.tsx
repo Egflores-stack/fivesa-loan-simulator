@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AppLayout from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
+import { formatCompanyCurrency } from "@/lib/companyApi";
 import { calculateLoan } from "@/lib/dashboardApi";
 import { SIMULATION_DRAFT_STORAGE_KEY, type SimulationDraft } from "@/lib/simulationDraft";
 
@@ -36,13 +38,6 @@ interface SimulationResponse {
   amortization: AmortizationRow[];
 }
 
-const currency = new Intl.NumberFormat("es-NI", {
-  style: "currency",
-  currency: "NIO",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 const escapeHtml = (value: string) =>
   value
     .replaceAll("&", "&amp;")
@@ -64,16 +59,57 @@ const oneMonthFromNow = () => {
 
 const Simulator = () => {
   const navigate = useNavigate();
-  const [amount, setAmount] = useState(50000);
-  const [termMonths, setTermMonths] = useState(24);
+  const { company, activeCompanyId, companyParameters, catalogs } = useAuth();
+
+  const loanTypeOptions = useMemo(() => {
+    const items = catalogs.TIPO_CREDITO || [];
+    return items.length > 0
+      ? items
+      : [
+          { id: 1, grupo: "TIPO_CREDITO", codigo: "PERSONAL", nombre: "Personal", orden: 1, activo: true },
+          { id: 2, grupo: "TIPO_CREDITO", codigo: "COMERCIAL", nombre: "Comercial", orden: 2, activo: true },
+          { id: 3, grupo: "TIPO_CREDITO", codigo: "HIPOTECARIO", nombre: "Hipotecario", orden: 3, activo: true },
+        ];
+  }, [catalogs.TIPO_CREDITO]);
+
+  const frequencyOptions = useMemo(() => {
+    const items = catalogs.FRECUENCIA_PAGO || [];
+    return items.length > 0
+      ? items
+      : [
+          { id: 1, grupo: "FRECUENCIA_PAGO", codigo: "SEMANAL", nombre: "Semanal", orden: 1, activo: true },
+          { id: 2, grupo: "FRECUENCIA_PAGO", codigo: "QUINCENAL", nombre: "Quincenal", orden: 2, activo: true },
+          { id: 3, grupo: "FRECUENCIA_PAGO", codigo: "MENSUAL", nombre: "Mensual", orden: 3, activo: true },
+        ];
+  }, [catalogs.FRECUENCIA_PAGO]);
+
+  const [amount, setAmount] = useState(companyParameters.montoDefault);
+  const [termMonths, setTermMonths] = useState(companyParameters.plazoDefault);
   const [frequency, setFrequency] = useState<"SEMANAL" | "QUINCENAL" | "MENSUAL">("MENSUAL");
-  const [annualRate, setAnnualRate] = useState(2);
-  const [commissionPct, setCommissionPct] = useState(0);
-  const [loanType, setLoanType] = useState("PERSONAL");
+  const [annualRate, setAnnualRate] = useState(companyParameters.tasaDefault);
+  const [commissionPct, setCommissionPct] = useState(companyParameters.comisionPct);
+  const [loanType, setLoanType] = useState(loanTypeOptions[0]?.codigo || "PERSONAL");
   const [destino, setDestino] = useState("");
   const [firstDueDate, setFirstDueDate] = useState(oneMonthFromNow());
   const [simulation, setSimulation] = useState<SimulationResponse | null>(null);
   const [loadingSimulation, setLoadingSimulation] = useState(false);
+
+  // Sincronizar defaults desde BD cuando cambia la empresa o sus parametros
+  useEffect(() => {
+    setAmount(companyParameters.montoDefault);
+    setTermMonths(companyParameters.plazoDefault);
+    setAnnualRate(companyParameters.tasaDefault);
+    setCommissionPct(companyParameters.comisionPct);
+  }, [activeCompanyId, companyParameters]);
+
+  useEffect(() => {
+    if (loanTypeOptions.length > 0 && !loanTypeOptions.some((item) => item.codigo === loanType)) {
+      setLoanType(loanTypeOptions[0].codigo);
+    }
+  }, [loanType, loanTypeOptions]);
+
+  const fmt = (value: number) => formatCompanyCurrency(value, company);
+  const dateLocale = company?.moneda_locale || "es-NI";
 
   useEffect(() => {
     const t = setTimeout(async () => {
@@ -85,7 +121,7 @@ const Simulator = () => {
             plazo_meses: termMonths,
             frecuencia: frequency,
             tasa_interes: annualRate,
-            comisionPct: commissionPct,
+            comisionPct,
             firstDueDate,
           }),
         );
@@ -96,7 +132,7 @@ const Simulator = () => {
       }
     }, 300);
     return () => clearTimeout(t);
-  }, [amount, termMonths, frequency, annualRate, commissionPct, firstDueDate]);
+  }, [amount, termMonths, frequency, annualRate, commissionPct, firstDueDate, activeCompanyId]);
 
   const launchApplication = () => {
     if (!simulation) {
@@ -146,13 +182,13 @@ const Simulator = () => {
     const rows = amortizationRows.map((row) =>
       [
         String(row.numeroCuota),
-        new Date(row.fechaVencimiento).toLocaleDateString("es-NI"),
-        currency.format(row.capital),
-        currency.format(row.interes),
-        currency.format(row.seguroVida),
-        currency.format(row.seguroDanos),
-        currency.format(row.cuotaTotal),
-        currency.format(row.saldoCapital),
+        new Date(row.fechaVencimiento).toLocaleDateString(dateLocale),
+        fmt(row.capital),
+        fmt(row.interes),
+        fmt(row.seguroVida),
+        fmt(row.seguroDanos),
+        fmt(row.cuotaTotal),
+        fmt(row.saldoCapital),
         "Pendiente",
       ]
         .map(escapeCsvValue)
@@ -179,13 +215,13 @@ const Simulator = () => {
         (row) => `
           <tr>
             <td>${row.numeroCuota}</td>
-            <td>${escapeHtml(new Date(row.fechaVencimiento).toLocaleDateString("es-NI"))}</td>
-            <td>${escapeHtml(currency.format(row.capital))}</td>
-            <td>${escapeHtml(currency.format(row.interes))}</td>
-            <td>${escapeHtml(currency.format(row.seguroVida))}</td>
-            <td>${escapeHtml(currency.format(row.seguroDanos))}</td>
-            <td>${escapeHtml(currency.format(row.cuotaTotal))}</td>
-            <td>${escapeHtml(currency.format(row.saldoCapital))}</td>
+            <td>${escapeHtml(new Date(row.fechaVencimiento).toLocaleDateString(dateLocale))}</td>
+            <td>${escapeHtml(fmt(row.capital))}</td>
+            <td>${escapeHtml(fmt(row.interes))}</td>
+            <td>${escapeHtml(fmt(row.seguroVida))}</td>
+            <td>${escapeHtml(fmt(row.seguroDanos))}</td>
+            <td>${escapeHtml(fmt(row.cuotaTotal))}</td>
+            <td>${escapeHtml(fmt(row.saldoCapital))}</td>
             <td>Pendiente</td>
           </tr>`,
       )
@@ -204,12 +240,11 @@ const Simulator = () => {
             table { width: 100%; border-collapse: collapse; font-size: 12px; }
             th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; }
             th { background: #f3f4f6; }
-            .right { text-align: right; }
           </style>
         </head>
         <body>
           <h1>Tabla de amortizacion proyectada</h1>
-          <p>Simulacion de credito Credia</p>
+          <p>Simulacion de credito — ${escapeHtml(company?.nombre || "Credia")}</p>
           <table>
             <thead>
               <tr>
@@ -241,28 +276,48 @@ const Simulator = () => {
   return (
     <AppLayout
       title="Simulador de Credito"
-      subtitle="Calculo independiente con sistema frances, seguros y tabla proyectada"
+      subtitle="Calculo independiente con sistema frances, seguros y parametros configurados en BD"
     >
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="border-gray-200 shadow-xl xl:col-span-1">
           <CardHeader>
-            <CardTitle>Parametros de simulacion</CardTitle>
+            <CardTitle className="text-base sm:text-lg">Parametros de simulacion</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="space-y-3">
-              <div className="flex justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <Label>Monto</Label>
-                <span className="text-sm font-semibold text-gray-700">{currency.format(amount)}</span>
+                <span className="text-sm font-semibold text-gray-700">{fmt(amount)}</span>
               </div>
-              <Slider value={[amount]} onValueChange={([v]) => setAmount(v)} min={5000} max={300000} step={1000} />
+              <Slider
+                value={[amount]}
+                onValueChange={([v]) => setAmount(v)}
+                min={companyParameters.montoMin}
+                max={companyParameters.montoMax}
+                step={companyParameters.montoStep}
+              />
+              <Input
+                type="number"
+                min={companyParameters.montoMin}
+                max={companyParameters.montoMax}
+                step={companyParameters.montoStep}
+                value={amount}
+                onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))}
+              />
             </div>
 
             <div className="space-y-3">
-              <div className="flex justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <Label>Plazo (meses)</Label>
                 <span className="text-sm font-semibold text-gray-700">{termMonths}</span>
               </div>
-              <Slider value={[termMonths]} onValueChange={([v]) => setTermMonths(v)} min={3} max={72} step={1} />
+              <Slider
+                value={[termMonths]}
+                onValueChange={([v]) => setTermMonths(v)}
+                min={companyParameters.plazoMin}
+                max={companyParameters.plazoMax}
+                step={1}
+              />
             </div>
 
             <div className="space-y-2">
@@ -272,21 +327,25 @@ const Simulator = () => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="SEMANAL">Semanal</SelectItem>
-                  <SelectItem value="QUINCENAL">Quincenal</SelectItem>
-                  <SelectItem value="MENSUAL">Mensual</SelectItem>
+                  {frequencyOptions.map((item) => (
+                    <SelectItem key={item.codigo} value={item.codigo}>
+                      {item.nombre}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="space-y-2">
-              <Label>Tasa por periodo (%)</Label>
-              <Input type="number" value={annualRate} onChange={(e) => setAnnualRate(Number(e.target.value) || 0)} />
-            </div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+              <div className="space-y-2">
+                <Label>Tasa por periodo (%)</Label>
+                <Input type="number" step="0.01" min="0" value={annualRate} onChange={(e) => setAnnualRate(Math.max(0, Number(e.target.value) || 0))} />
+              </div>
 
-            <div className="space-y-2">
-              <Label>Comision por Desembolso (%)</Label>
-              <Input type="number" min="0" value={commissionPct} onChange={(e) => setCommissionPct(Math.max(0, Number(e.target.value) || 0))} />
+              <div className="space-y-2">
+                <Label>Comision por Desembolso (%)</Label>
+                <Input type="number" step="0.01" min="0" value={commissionPct} onChange={(e) => setCommissionPct(Math.max(0, Number(e.target.value) || 0))} />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -301,16 +360,18 @@ const Simulator = () => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="PERSONAL">PERSONAL</SelectItem>
-                  <SelectItem value="COMERCIAL">COMERCIAL</SelectItem>
-                  <SelectItem value="HIPOTECARIO">HIPOTECARIO</SelectItem>
+                  {loanTypeOptions.map((item) => (
+                    <SelectItem key={item.codigo} value={item.codigo}>
+                      {item.nombre}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-2">
               <Label>Destino</Label>
-              <Input value={destino} onChange={(e) => setDestino(e.target.value)} />
+              <Input value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Opcional" />
             </div>
 
             <Button
@@ -326,7 +387,7 @@ const Simulator = () => {
         <div className="space-y-6 xl:col-span-2">
           <Card className="border-gray-200 shadow-xl">
             <CardHeader>
-              <CardTitle>Cuota real (Sistema Frances + Seguros)</CardTitle>
+              <CardTitle className="text-base sm:text-lg">Cuota real (Sistema Frances + Seguros)</CardTitle>
             </CardHeader>
             <CardContent>
               {loadingSimulation ? (
@@ -334,7 +395,7 @@ const Simulator = () => {
               ) : !firstInstallment ? (
                 <p className="text-sm text-gray-500">Sin datos para mostrar.</p>
               ) : (
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   {[
                     ["Capital", firstInstallment.capital],
                     ["Interes", firstInstallment.interes],
@@ -343,19 +404,19 @@ const Simulator = () => {
                   ].map(([k, v]) => (
                     <div key={k as string} className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
                       <p className="text-xs text-gray-500">{k}</p>
-                      <p className="text-lg font-bold text-gray-900">{currency.format(v as number)}</p>
+                      <p className="truncate text-lg font-bold text-gray-900">{fmt(v as number)}</p>
                     </div>
                   ))}
                 </div>
               )}
 
               {simulation?.calculation && (
-                <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+                <div className="mt-4 space-y-1 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
                   <p>
-                    Cuota total referencial: <strong>{currency.format(simulation.calculation.cuotaReferencial)}</strong>
+                    Cuota total referencial: <strong>{fmt(simulation.calculation.cuotaReferencial)}</strong>
                   </p>
                   <p>
-                    Comision total: <strong>{currency.format(simulation.calculation.totalComision)}</strong>
+                    Comision total: <strong>{fmt(simulation.calculation.totalComision)}</strong>
                   </p>
                   <p>
                     Tasas aplicadas: Vida {simulation.rates.seguroVidaPct}% | Danos {simulation.rates.seguroDanosPct}% | Comision {simulation.rates.comisionPct}%
@@ -370,9 +431,9 @@ const Simulator = () => {
 
           <Card className="border-gray-200 shadow-xl">
             <CardHeader>
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <CardTitle>Plan de amortizacion proyectada</CardTitle>
-                <div className="flex gap-2">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <CardTitle className="text-base sm:text-lg">Plan de amortizacion proyectada</CardTitle>
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -396,7 +457,7 @@ const Simulator = () => {
             </CardHeader>
             <CardContent>
               <div className="rounded-md border border-gray-200">
-                <Table>
+                <Table className="min-w-[760px]">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Cuota</TableHead>
@@ -413,15 +474,15 @@ const Simulator = () => {
                   <TableBody>
                     {amortizationRows.map((r) => (
                       <TableRow key={r.numeroCuota}>
-                        <TableCell>{r.numeroCuota}</TableCell>
-                        <TableCell>{new Date(r.fechaVencimiento).toLocaleDateString("es-NI")}</TableCell>
-                        <TableCell className="text-right">{currency.format(r.capital)}</TableCell>
-                        <TableCell className="text-right">{currency.format(r.interes)}</TableCell>
-                        <TableCell className="text-right">{currency.format(r.seguroVida)}</TableCell>
-                        <TableCell className="text-right">{currency.format(r.seguroDanos)}</TableCell>
-                        <TableCell className="text-right font-semibold">{currency.format(r.cuotaTotal)}</TableCell>
-                        <TableCell className="text-right">{currency.format(r.saldoCapital)}</TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap">{r.numeroCuota}</TableCell>
+                        <TableCell className="whitespace-nowrap">{new Date(r.fechaVencimiento).toLocaleDateString(dateLocale)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{fmt(r.capital)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{fmt(r.interes)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{fmt(r.seguroVida)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{fmt(r.seguroDanos)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-semibold">{fmt(r.cuotaTotal)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">{fmt(r.saldoCapital)}</TableCell>
+                        <TableCell className="whitespace-nowrap">
                           <span className="rounded-full bg-yellow-100 px-2 py-1 text-xs font-medium text-yellow-800">
                             Pendiente
                           </span>

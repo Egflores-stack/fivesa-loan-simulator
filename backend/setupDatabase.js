@@ -33,12 +33,17 @@ async function setupDatabase() {
             [adminUsername, adminEmail]
         );
 
+        const defaultCompanyRes = await query(
+            `SELECT id FROM pa.empresas WHERE codigo = 'CREDIA' ORDER BY id ASC LIMIT 1`
+        );
+        const defaultCompanyId = defaultCompanyRes.rows[0]?.id ?? null;
+
         if (existingAdmin.rowCount === 0) {
             const passwordHash = await bcrypt.hash(adminPassword, 10);
             await query(
-                `INSERT INTO us.usuarios (usuario, email, password_hash, rol, nombres, apellidos, activo)
-                 VALUES ($1, $2, $3, 'Administrador', 'Administrador', 'Sistema', true)`,
-                [adminUsername, adminEmail, passwordHash]
+                `INSERT INTO us.usuarios (empresa_id, usuario, email, password_hash, rol, nombres, apellidos, activo)
+                 VALUES ($1, $2, $3, $4, 'Administrador', 'Administrador', 'Sistema', true)`,
+                [defaultCompanyId, adminUsername, adminEmail, passwordHash]
             );
             console.log(`✅ Usuario administrador inicial creado: ${adminUsername} (${adminEmail})`);
         } else {
@@ -49,7 +54,7 @@ async function setupDatabase() {
             SELECT table_schema, table_name
             FROM information_schema.tables
             WHERE table_schema IN ('us', 'cl', 'op', 'pa', 'public')
-              AND table_name IN ('usuarios', 'accesos', 'clientes', 'creditos', 'amortizaciones', 'parametros', 'user_admin_profiles')
+              AND table_name IN ('empresas', 'catalogos', 'usuarios', 'accesos', 'clientes', 'creditos', 'amortizaciones', 'parametros', 'user_admin_profiles')
             ORDER BY table_schema, table_name
         `);
 

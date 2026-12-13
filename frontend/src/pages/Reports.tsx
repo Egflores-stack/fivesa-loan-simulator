@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
+import { formatCompanyCurrency } from "@/lib/companyApi";
 import { getLoanDetails, getLoans, registerInstallmentPayment } from "@/lib/dashboardApi";
 import { Mail, Send, Share2 } from "lucide-react";
 
@@ -45,13 +46,6 @@ type LoanDetailPayload = {
   amortization?: LoanDetailRow[];
 };
 
-const currency = new Intl.NumberFormat("es-NI", {
-  style: "currency",
-  currency: "NIO",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 const normalizeInstallmentStatus = (status: string) => {
   const normalized = String(status || "").trim().toUpperCase();
   if (["PAGADO", "PAID", "CANCELADA", "CANCELADO"].includes(normalized)) {
@@ -79,7 +73,7 @@ const escapeCsvValue = (value: string) =>
     : value;
 
 const Reports = () => {
-  const { user } = useAuth();
+  const { user, company, activeCompanyId } = useAuth();
   const canRegisterPayments = user?.role === "Administrador" || user?.role === "Supervisor";
   const [loanOptions, setLoanOptions] = useState<LoanOption[]>([]);
   const [selectedLoanId, setSelectedLoanId] = useState("");
@@ -94,25 +88,31 @@ const Reports = () => {
   });
   const [savingPayment, setSavingPayment] = useState(false);
 
-  useEffect(() => {
-    const loadApprovedLoans = async () => {
-      try {
-        setLoadingOptions(true);
-        const response = await getLoans("APROBADO");
-        setLoanOptions(response.loans || []);
-      } catch {
-        toast({
-          title: "No se pudo cargar la reporteria",
-          description: "No fue posible obtener los creditos aprobados.",
-          variant: "destructive",
-        });
-      } finally {
-        setLoadingOptions(false);
-      }
-    };
+  const fmt = (value: number) => formatCompanyCurrency(value, company);
+  const dateLocale = company?.moneda_locale || "es-NI";
+  const companyName = company?.nombre || "Credia";
 
-    loadApprovedLoans();
+  const loadApprovedLoans = useCallback(async () => {
+    try {
+      setLoadingOptions(true);
+      const response = await getLoans("APROBADO,COMPLETADO");
+      setLoanOptions(response.loans || []);
+    } catch {
+      toast({
+        title: "No se pudo cargar la reporteria",
+        description: "No fue posible obtener los creditos aprobados.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingOptions(false);
+    }
   }, []);
+
+  useEffect(() => {
+    setSelectedLoanId("");
+    setStatement(null);
+    loadApprovedLoans();
+  }, [loadApprovedLoans, activeCompanyId]);
 
   const loadStatement = useCallback(async () => {
     if (!selectedLoanId) return;
@@ -177,6 +177,7 @@ const Reports = () => {
         description: `La cuota ${selectedInstallment.numero_cuota} ahora figura como cancelada.`,
       });
       await loadStatement();
+      await loadApprovedLoans();
     } catch (error) {
       toast({
         title: "No se pudo registrar el pago",
@@ -215,6 +216,7 @@ const Reports = () => {
     if (!statement?.loan || amortizationRows.length === 0) return null;
 
     return [
+      ["Empresa", companyName].map(escapeCsvValue).join(","),
       ["Credito", statement.loan.codigo || ""].map(escapeCsvValue).join(","),
       ["Cliente", statement.loan.cliente_nombre || ""].map(escapeCsvValue).join(","),
       "",
@@ -234,16 +236,16 @@ const Reports = () => {
       ...amortizationRows.map((row) =>
         [
           String(row.numero_cuota),
-          row.fecha_vencimiento ? new Date(row.fecha_vencimiento).toLocaleDateString("es-NI") : "",
-          currency.format(Number(row.capital || 0)),
-          currency.format(Number(row.interes || 0)),
-          currency.format(Number(row.seguro_vida || 0)),
-          currency.format(Number(row.seguro_danos || 0)),
-          currency.format(Number(row.cuota_total || 0)),
-          currency.format(Number(row.saldo_capital || 0)),
+          row.fecha_vencimiento ? new Date(row.fecha_vencimiento).toLocaleDateString(dateLocale) : "",
+          fmt(Number(row.capital || 0)),
+          fmt(Number(row.interes || 0)),
+          fmt(Number(row.seguro_vida || 0)),
+          fmt(Number(row.seguro_danos || 0)),
+          fmt(Number(row.cuota_total || 0)),
+          fmt(Number(row.saldo_capital || 0)),
           normalizeInstallmentStatus(row.estado),
-          row.fecha_pago ? new Date(row.fecha_pago).toLocaleDateString("es-NI") : "",
-          row.monto_pagado ? currency.format(Number(row.monto_pagado || 0)) : "",
+          row.fecha_pago ? new Date(row.fecha_pago).toLocaleDateString(dateLocale) : "",
+          row.monto_pagado ? fmt(Number(row.monto_pagado || 0)) : "",
         ]
           .map((value) => escapeCsvValue(String(value)))
           .join(","),
@@ -255,13 +257,13 @@ const Reports = () => {
     if (!statement?.loan) return "";
 
     return [
-      `Estado de cuenta Credia`,
+      `Estado de cuenta ${companyName}`,
       `Credito: ${statement.loan.codigo || "-"}`,
       `Cliente: ${statement.loan.cliente_nombre || "-"}`,
       `Cuotas canceladas: ${summary.canceladas}`,
       `Cuotas pendientes: ${summary.pendientes}`,
-      `Total cancelado: ${currency.format(summary.totalCancelado)}`,
-      `Total pendiente: ${currency.format(summary.totalPendiente)}`,
+      `Total cancelado: ${fmt(summary.totalCancelado)}`,
+      `Total pendiente: ${fmt(summary.totalPendiente)}`,
     ].join("\n");
   };
 
@@ -300,7 +302,7 @@ const Reports = () => {
 
     try {
       const shareData = {
-        title: "Estado de cuenta Credia",
+        title: `Estado de cuenta ${companyName}`,
         text: buildStatementShareText(),
         files: [file],
       };
@@ -361,16 +363,16 @@ const Reports = () => {
         (row) => `
           <tr>
             <td>${row.numero_cuota}</td>
-            <td>${escapeHtml(row.fecha_vencimiento ? new Date(row.fecha_vencimiento).toLocaleDateString("es-NI") : "")}</td>
-            <td>${escapeHtml(currency.format(Number(row.capital || 0)))}</td>
-            <td>${escapeHtml(currency.format(Number(row.interes || 0)))}</td>
-            <td>${escapeHtml(currency.format(Number(row.seguro_vida || 0)))}</td>
-            <td>${escapeHtml(currency.format(Number(row.seguro_danos || 0)))}</td>
-            <td>${escapeHtml(currency.format(Number(row.cuota_total || 0)))}</td>
-            <td>${escapeHtml(currency.format(Number(row.saldo_capital || 0)))}</td>
+            <td>${escapeHtml(row.fecha_vencimiento ? new Date(row.fecha_vencimiento).toLocaleDateString(dateLocale) : "")}</td>
+            <td>${escapeHtml(fmt(Number(row.capital || 0)))}</td>
+            <td>${escapeHtml(fmt(Number(row.interes || 0)))}</td>
+            <td>${escapeHtml(fmt(Number(row.seguro_vida || 0)))}</td>
+            <td>${escapeHtml(fmt(Number(row.seguro_danos || 0)))}</td>
+            <td>${escapeHtml(fmt(Number(row.cuota_total || 0)))}</td>
+            <td>${escapeHtml(fmt(Number(row.saldo_capital || 0)))}</td>
             <td>${escapeHtml(normalizeInstallmentStatus(row.estado))}</td>
-            <td>${escapeHtml(row.fecha_pago ? new Date(row.fecha_pago).toLocaleDateString("es-NI") : "")}</td>
-            <td>${escapeHtml(row.monto_pagado ? currency.format(Number(row.monto_pagado || 0)) : "")}</td>
+            <td>${escapeHtml(row.fecha_pago ? new Date(row.fecha_pago).toLocaleDateString(dateLocale) : "")}</td>
+            <td>${escapeHtml(row.monto_pagado ? fmt(Number(row.monto_pagado || 0)) : "")}</td>
           </tr>`,
       )
       .join("");
@@ -385,15 +387,15 @@ const Reports = () => {
             body { font-family: Arial, sans-serif; margin: 24px; color: #111827; }
             h1 { font-size: 22px; margin-bottom: 6px; }
             .meta { margin-bottom: 18px; color: #4b5563; font-size: 14px; }
-            .summary { display: flex; gap: 12px; margin-bottom: 18px; }
-            .box { border: 1px solid #d1d5db; padding: 10px 12px; min-width: 180px; }
+            .summary { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+            .box { border: 1px solid #d1d5db; padding: 10px 12px; min-width: 160px; }
             table { width: 100%; border-collapse: collapse; font-size: 12px; }
             th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; }
             th { background: #f3f4f6; }
           </style>
         </head>
         <body>
-          <h1>Estado de cuenta</h1>
+          <h1>Estado de cuenta — ${escapeHtml(companyName)}</h1>
           <div class="meta">
             Credito: ${escapeHtml(statement.loan.codigo || "")}<br />
             Cliente: ${escapeHtml(statement.loan.cliente_nombre || "")}
@@ -401,8 +403,8 @@ const Reports = () => {
           <div class="summary">
             <div class="box">Cuotas canceladas: ${summary.canceladas}</div>
             <div class="box">Cuotas pendientes: ${summary.pendientes}</div>
-            <div class="box">Total cancelado: ${escapeHtml(currency.format(summary.totalCancelado))}</div>
-            <div class="box">Total pendiente: ${escapeHtml(currency.format(summary.totalPendiente))}</div>
+            <div class="box">Total cancelado: ${escapeHtml(fmt(summary.totalCancelado))}</div>
+            <div class="box">Total pendiente: ${escapeHtml(fmt(summary.totalPendiente))}</div>
           </div>
           <table>
             <thead>
@@ -442,14 +444,14 @@ const Reports = () => {
       <div className="space-y-6">
         <Card className="border-gray-200 shadow-xl">
           <CardHeader>
-            <CardTitle>Generar estado de cuenta</CardTitle>
+            <CardTitle className="text-base sm:text-lg">Generar estado de cuenta</CardTitle>
             <CardDescription>
-              Selecciona un credito aprobado para ver su amortizacion y estado de cuotas.
+              Selecciona un credito aprobado o completado para ver su amortizacion y estado de cuotas.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4 md:flex-row md:items-end">
             <div className="w-full md:max-w-xl">
-              <Label>Credito aprobado</Label>
+              <Label>Credito</Label>
               <Select value={selectedLoanId} onValueChange={setSelectedLoanId}>
                 <SelectTrigger>
                   <SelectValue
@@ -461,13 +463,13 @@ const Reports = () => {
                 <SelectContent>
                   {loanOptions.map((loan) => (
                     <SelectItem key={loan.id} value={String(loan.id)}>
-                      {loan.codigo} - {loan.cliente_nombre}
+                      {loan.codigo} - {loan.cliente_nombre} ({loan.estado})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -502,7 +504,7 @@ const Reports = () => {
 
         <Card className="border-gray-200 shadow-xl">
           <CardHeader>
-            <CardTitle>Compartir en aplicaciones</CardTitle>
+            <CardTitle className="text-base sm:text-lg">Compartir en aplicaciones</CardTitle>
             <CardDescription>
               Comparte el resumen del estado de cuenta por WhatsApp, Telegram o Correo.
             </CardDescription>
@@ -542,11 +544,11 @@ const Reports = () => {
         </Card>
 
         {statement?.loan && (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Card className="border-gray-200 shadow-xl">
               <CardContent className="p-5">
                 <p className="text-sm text-gray-500">Credito</p>
-                <p className="mt-1 text-xl font-bold text-gray-900">
+                <p className="mt-1 truncate text-xl font-bold text-gray-900">
                   {statement.loan.codigo || "-"}
                 </p>
               </CardContent>
@@ -566,8 +568,8 @@ const Reports = () => {
             <Card className="border-gray-200 shadow-xl">
               <CardContent className="p-5">
                 <p className="text-sm text-gray-500">Saldo pendiente</p>
-                <p className="mt-1 text-xl font-bold text-gray-900">
-                  {currency.format(summary.totalPendiente)}
+                <p className="mt-1 truncate text-xl font-bold text-gray-900">
+                  {fmt(summary.totalPendiente)}
                 </p>
               </CardContent>
             </Card>
@@ -576,7 +578,7 @@ const Reports = () => {
 
         <Card className="border-gray-200 shadow-xl">
           <CardHeader>
-            <CardTitle>Detalle de cuotas</CardTitle>
+            <CardTitle className="text-base sm:text-lg">Detalle de cuotas</CardTitle>
             <CardDescription>
               Estado de cuenta con visibilidad por cuota para seguimiento y reporte.
             </CardDescription>
@@ -586,11 +588,11 @@ const Reports = () => {
               <p className="text-sm text-gray-500">Cargando estado de cuenta...</p>
             ) : amortizationRows.length === 0 ? (
               <p className="text-sm text-gray-500">
-                Selecciona un credito aprobado para ver su estado de cuenta.
+                Selecciona un credito para ver su estado de cuenta.
               </p>
             ) : (
               <div className="rounded-md border border-gray-200">
-                <Table>
+                <Table className="min-w-[980px]">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Cuota</TableHead>
@@ -612,46 +614,30 @@ const Reports = () => {
                       const normalizedStatus = normalizeInstallmentStatus(row.estado);
                       return (
                         <TableRow key={`${row.numero_cuota}-${row.fecha_vencimiento}`}>
-                          <TableCell>{row.numero_cuota}</TableCell>
-                          <TableCell>
+                          <TableCell className="whitespace-nowrap">{row.numero_cuota}</TableCell>
+                          <TableCell className="whitespace-nowrap">
                             {row.fecha_vencimiento
-                              ? new Date(row.fecha_vencimiento).toLocaleDateString("es-NI")
+                              ? new Date(row.fecha_vencimiento).toLocaleDateString(dateLocale)
                               : "-"}
                           </TableCell>
-                          <TableCell className="text-right">
-                            {currency.format(Number(row.capital || 0))}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {currency.format(Number(row.interes || 0))}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {currency.format(Number(row.seguro_vida || 0))}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {currency.format(Number(row.seguro_danos || 0))}
-                          </TableCell>
-                          <TableCell className="text-right font-semibold">
-                            {currency.format(Number(row.cuota_total || 0))}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {currency.format(Number(row.saldo_capital || 0))}
-                          </TableCell>
-                          <TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{fmt(Number(row.capital || 0))}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{fmt(Number(row.interes || 0))}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{fmt(Number(row.seguro_vida || 0))}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{fmt(Number(row.seguro_danos || 0))}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right font-semibold">{fmt(Number(row.cuota_total || 0))}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{fmt(Number(row.saldo_capital || 0))}</TableCell>
+                          <TableCell className="whitespace-nowrap">
                             <span className={`rounded-full px-2 py-1 text-xs font-medium ${statusClassName(row.estado)}`}>
                               {normalizedStatus}
                             </span>
                           </TableCell>
-                          <TableCell>
-                            {row.fecha_pago
-                              ? new Date(row.fecha_pago).toLocaleDateString("es-NI")
-                              : "-"}
+                          <TableCell className="whitespace-nowrap">
+                            {row.fecha_pago ? new Date(row.fecha_pago).toLocaleDateString(dateLocale) : "-"}
                           </TableCell>
-                          <TableCell className="text-right">
-                            {row.monto_pagado
-                              ? currency.format(Number(row.monto_pagado || 0))
-                              : "-"}
+                          <TableCell className="whitespace-nowrap text-right">
+                            {row.monto_pagado ? fmt(Number(row.monto_pagado || 0)) : "-"}
                           </TableCell>
-                          <TableCell className="text-right">
+                          <TableCell className="whitespace-nowrap text-right">
                             {canRegisterPayments && normalizedStatus === "Pendiente" ? (
                               <Button
                                 type="button"
@@ -678,7 +664,7 @@ const Reports = () => {
       </div>
 
       <Dialog open={paymentDialogOpen} onOpenChange={setPaymentDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Registrar pago de cuota</DialogTitle>
           </DialogHeader>
@@ -687,7 +673,7 @@ const Reports = () => {
               {selectedInstallment ? (
                 <>
                   Cuota {selectedInstallment.numero_cuota} por{" "}
-                  <strong>{currency.format(Number(selectedInstallment.cuota_total || 0))}</strong>
+                  <strong>{fmt(Number(selectedInstallment.cuota_total || 0))}</strong>
                 </>
               ) : null}
             </div>
@@ -714,7 +700,7 @@ const Reports = () => {
               />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="outline"

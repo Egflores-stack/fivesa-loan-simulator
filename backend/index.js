@@ -34,6 +34,18 @@ import {
     registerInstallmentPayment,
 } from './controllers/loanController.js';
 
+import {
+    createCompany,
+    deleteCatalogItem,
+    deleteCompany,
+    getActiveParameters,
+    getCatalogs,
+    getCurrentCompany,
+    getPublicBranding,
+    listCompanies,
+    updateCompany,
+    upsertCatalogItem,
+} from './controllers/companyController.js';
 import { getDashboardStats } from './controllers/dashboardController.js';
 
 dotenv.config();
@@ -62,6 +74,7 @@ app.use(
             return callback(null, false);
         },
         credentials: true,
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Company-Id'],
     })
 );
 app.use(express.json());
@@ -80,7 +93,19 @@ app.get('/api/health', async (req, res) => {
         res.status(503).json({ status: 'error', database: 'disconnected' });
     }
 });
+app.get('/api/public/branding', getPublicBranding);
 app.post('/api/auth/login', login);
+
+// Empresas, catalogos y parametros activos (multiempresa)
+app.get('/api/companies/current', verifyToken, getCurrentCompany);
+app.get('/api/companies', verifyToken, listCompanies);
+app.post('/api/companies', verifyToken, createCompany);
+app.put('/api/companies/:id', verifyToken, updateCompany);
+app.delete('/api/companies/:id', verifyToken, deleteCompany);
+app.get('/api/catalogs', verifyToken, getCatalogs);
+app.post('/api/catalogs', verifyToken, upsertCatalogItem);
+app.delete('/api/catalogs/:id', verifyToken, deleteCatalogItem);
+app.get('/api/parameters/active', verifyToken, getActiveParameters);
 
 // ===== RUTAS PROTEGIDAS (requieren token) =====
 

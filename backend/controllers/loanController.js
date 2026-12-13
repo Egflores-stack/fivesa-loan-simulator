@@ -120,7 +120,7 @@ const parseParameterValue = (rawValue, fallback = 0) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
-const getFinancialParameters = async () => {
+const getFinancialParameters = async (empresaId) => {
   const codes = [
     ...PARAMETER_CODES.lifeInsurance,
     ...PARAMETER_CODES.damageInsurance,
@@ -131,9 +131,10 @@ const getFinancialParameters = async () => {
     result = await query(
       `SELECT codigo, valor
        FROM pa.parametros
-       WHERE activo = true
-         AND codigo = ANY($1::text[])`,
-      [codes],
+       WHERE empresa_id = $1
+         AND activo = true
+         AND codigo = ANY($2::text[])`,
+      [empresaId, codes],
     );
   } catch (error) {
     return {
@@ -236,12 +237,15 @@ const buildFrenchAmortization = ({
   };
 };
 
-const generateCreditCode = async (dbClient) => {
-  const nextIdResult = await dbClient.query('SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM op.creditos');
-  const nextId = nextIdResult.rows[0].next_id;
+const generateCreditCode = async (dbClient, empresaId) => {
+  const nextIdResult = await dbClient.query(
+    'SELECT COUNT(*)::int + 1 AS next_seq FROM op.creditos WHERE empresa_id = $1',
+    [empresaId],
+  );
+  const nextSeq = nextIdResult.rows[0].next_seq;
   const now = new Date();
   const year = now.getFullYear();
-  return `CR-${year}-${String(nextId).padStart(6, '0')}`;
+  return `CR-${year}-${String(nextSeq).padStart(6, '0')}`;
 };
 
 const columnsCache = new Map();
@@ -331,11 +335,12 @@ const isPaidInstallmentStatus = (status) => {
     || currentStatus === 'CANCELADO';
 };
 
-const resolveOrCreateClientId = async (dbClient, userId, body = {}) => {
+const resolveOrCreateClientId = async (dbClient, userId, empresaId, body = {}) => {
   const rawClientId = parseInteger(body.cliente_id ?? body.clientId);
   const clientsColumns = await getTableColumns(dbClient, 'cl', 'clientes');
   const clientsMap = {
     id: pickExistingColumn(clientsColumns, ['id']),
+    empresaId: pickExistingColumn(clientsColumns, ['empresa_id']),
     identificacion: pickExistingColumn(clientsColumns, ['identificacion', 'dpi']),
     tipoIdentificacion: pickExistingColumn(clientsColumns, ['tipo_identificacion']),
     nombres: pickExistingColumn(clientsColumns, ['nombres', 'first_name']),
@@ -352,12 +357,14 @@ const resolveOrCreateClientId = async (dbClient, userId, body = {}) => {
 
   if (rawClientId && rawClientId > 0) {
     const whereActive = clientsMap.activo ? ` AND ${clientsMap.activo} = true` : '';
+    const whereCompany = clientsMap.empresaId && empresaId ? ` AND ${clientsMap.empresaId} = $2` : '';
+    const queryParams = clientsMap.empresaId && empresaId ? [rawClientId, empresaId] : [rawClientId];
     const result = await dbClient.query(
       `SELECT ${clientsMap.id ?? 'id'} AS id
        FROM cl.clientes
-       WHERE ${clientsMap.id ?? 'id'} = $1${whereActive}
+       WHERE ${clientsMap.id ?? 'id'} = $1${whereCompany}${whereActive}
        LIMIT 1`,
-      [rawClientId],
+      queryParams,
     );
     if (result.rowCount > 0) {
       return Number(result.rows[0].id);
@@ -386,20 +393,22 @@ const resolveOrCreateClientId = async (dbClient, userId, body = {}) => {
   };
   const identificacion = incomingClient.identificacion ?? incomingClient.dpi ?? null;
   const nombres = incomingClient.nombres ?? incomingClient.first_name ?? null;
-  const apellidos = incomingClient.apellidos ?? incomingClient.last_name ?? null;
+  const apellidos = incomingClient.apellidos ?? incomingClient.last_name ?? '';
   const email = incomingClient.email ?? null;
 
-  if (!identificacion || !nombres || !apellidos) {
+  if (!identificacion || !nombres) {
     return null;
   }
 
   if (clientsMap.identificacion) {
+    const whereCompany = clientsMap.empresaId && empresaId ? ` AND ${clientsMap.empresaId} = $2` : '';
+    const queryParams = clientsMap.empresaId && empresaId ? [identificacion, empresaId] : [identificacion];
     const byIdentification = await dbClient.query(
       `SELECT ${clientsMap.id ?? 'id'} AS id
        FROM cl.clientes
-       WHERE ${clientsMap.identificacion} = $1
+       WHERE ${clientsMap.identificacion} = $1${whereCompany}
        LIMIT 1`,
-      [identificacion],
+      queryParams,
     );
     if (byIdentification.rowCount > 0) {
       return Number(byIdentification.rows[0].id);
@@ -407,12 +416,14 @@ const resolveOrCreateClientId = async (dbClient, userId, body = {}) => {
   }
 
   if (email && clientsMap.email) {
+    const whereCompany = clientsMap.empresaId && empresaId ? ` AND ${clientsMap.empresaId} = $2` : '';
+    const queryParams = clientsMap.empresaId && empresaId ? [email, empresaId] : [email];
     const byEmail = await dbClient.query(
       `SELECT ${clientsMap.id ?? 'id'} AS id
        FROM cl.clientes
-       WHERE ${clientsMap.email} = $1
+       WHERE LOWER(${clientsMap.email}) = LOWER($1)${whereCompany}
        LIMIT 1`,
-      [email],
+      queryParams,
     );
     if (byEmail.rowCount > 0) {
       return Number(byEmail.rows[0].id);
@@ -420,6 +431,7 @@ const resolveOrCreateClientId = async (dbClient, userId, body = {}) => {
   }
 
   const clientPayload = {};
+  if (clientsMap.empresaId && empresaId) clientPayload[clientsMap.empresaId] = empresaId;
   if (clientsMap.identificacion) clientPayload[clientsMap.identificacion] = identificacion;
   if (clientsMap.tipoIdentificacion) clientPayload[clientsMap.tipoIdentificacion] = incomingClient.tipo_identificacion ?? 'DNI';
   if (clientsMap.nombres) clientPayload[clientsMap.nombres] = nombres;
@@ -468,11 +480,17 @@ export const calculateLoan = async (req, res) => {
       });
     }
 
-    const parameters = await getFinancialParameters();
+    const parameters = await getFinancialParameters(req.empresaId);
 
-    const seguroVidaPct = parseNumber(req.body.seguroVidaPct, parameters.seguroVidaPct);
-    const seguroDanosPct = parseNumber(req.body.seguroDanosPct, parameters.seguroDanosPct);
-    const comisionPct = parseNumber(req.body.comisionPct, parameters.comisionPct);
+    const seguroVidaPct = req.body.seguroVidaPct !== undefined && req.body.seguroVidaPct !== null
+      ? parseNumber(req.body.seguroVidaPct, parameters.seguroVidaPct)
+      : parameters.seguroVidaPct;
+    const seguroDanosPct = req.body.seguroDanosPct !== undefined && req.body.seguroDanosPct !== null
+      ? parseNumber(req.body.seguroDanosPct, parameters.seguroDanosPct)
+      : parameters.seguroDanosPct;
+    const comisionPct = req.body.comisionPct !== undefined && req.body.comisionPct !== null
+      ? parseNumber(req.body.comisionPct, parameters.comisionPct)
+      : parameters.comisionPct;
 
     const amortization = buildFrenchAmortization({
       principal,
@@ -520,6 +538,7 @@ export const createLoan = async (req, res) => {
     await dbClient.query('BEGIN');
 
     const userId = req.userId;
+    const empresaId = req.empresaId;
     const requestedClientId = parseInteger(req.body.cliente_id ?? req.body.clientId);
     const montoSolicitado = parseNumber(req.body.monto_solicitado ?? req.body.amountRequested, 0);
     const tasaInteres = parseNumber(req.body.tasa_interes ?? req.body.annualInterestRate, 0);
@@ -546,7 +565,7 @@ export const createLoan = async (req, res) => {
       });
     }
 
-    const clienteId = await resolveOrCreateClientId(dbClient, userId, req.body);
+    const clienteId = await resolveOrCreateClientId(dbClient, userId, empresaId, req.body);
     if (!Number.isInteger(clienteId) || clienteId <= 0) {
       await dbClient.query('ROLLBACK');
       return res.status(requestedClientId ? 404 : 400).json({
@@ -558,10 +577,16 @@ export const createLoan = async (req, res) => {
       });
     }
 
-    const parameters = await getFinancialParameters();
-    const seguroVidaPct = parseNumber(req.body.seguroVidaPct, parameters.seguroVidaPct);
-    const seguroDanosPct = parseNumber(req.body.seguroDanosPct, parameters.seguroDanosPct);
-    const comisionPct = parseNumber(req.body.comisionPct, parameters.comisionPct);
+    const parameters = await getFinancialParameters(empresaId);
+    const seguroVidaPct = req.body.seguroVidaPct !== undefined && req.body.seguroVidaPct !== null
+      ? parseNumber(req.body.seguroVidaPct, parameters.seguroVidaPct)
+      : parameters.seguroVidaPct;
+    const seguroDanosPct = req.body.seguroDanosPct !== undefined && req.body.seguroDanosPct !== null
+      ? parseNumber(req.body.seguroDanosPct, parameters.seguroDanosPct)
+      : parameters.seguroDanosPct;
+    const comisionPct = req.body.comisionPct !== undefined && req.body.comisionPct !== null
+      ? parseNumber(req.body.comisionPct, parameters.comisionPct)
+      : parameters.comisionPct;
 
     const amortization = buildFrenchAmortization({
       principal: montoSolicitado,
@@ -591,11 +616,12 @@ export const createLoan = async (req, res) => {
       cliente: req.body.cliente ?? null,
     });
 
-    const codigo = await generateCreditCode(dbClient);
+    const codigo = await generateCreditCode(dbClient, empresaId);
     const creditColumns = await getTableColumns(dbClient, 'op', 'creditos');
 
     const creditColumnMap = {
       id: pickExistingColumn(creditColumns, ['id']),
+      empresaId: pickExistingColumn(creditColumns, ['empresa_id']),
       codigo: pickExistingColumn(creditColumns, ['codigo', 'numero_credito']),
       clienteId: pickExistingColumn(creditColumns, ['cliente_id', 'client_id']),
       montoSolicitado: pickExistingColumn(creditColumns, ['monto_solicitado', 'amount_requested', 'monto']),
@@ -636,6 +662,7 @@ export const createLoan = async (req, res) => {
       [creditColumnMap.tipoCredito]: toDbLoanType(tipoCredito, creditColumnMap.tipoCredito),
     };
 
+    if (creditColumnMap.empresaId && empresaId) creditPayload[creditColumnMap.empresaId] = empresaId;
     if (creditColumnMap.codigo) creditPayload[creditColumnMap.codigo] = codigo;
     if (creditColumnMap.destino) creditPayload[creditColumnMap.destino] = destino;
     if (creditColumnMap.frecuenciaPago) {
@@ -774,6 +801,7 @@ export const approveLoan = async (req, res) => {
 
     const creditId = parseInt(req.params.id, 10);
     const userId = req.userId;
+    const empresaId = req.empresaId;
     if (!Number.isInteger(creditId) || creditId <= 0) {
       return res.status(400).json({ success: false, message: 'ID de credito invalido' });
     }
@@ -783,6 +811,7 @@ export const approveLoan = async (req, res) => {
     const creditColumns = await getTableColumns(dbClient, 'op', 'creditos');
     const creditColumnMap = {
       id: pickExistingColumn(creditColumns, ['id']),
+      empresaId: pickExistingColumn(creditColumns, ['empresa_id']),
       codigo: pickExistingColumn(creditColumns, ['codigo', 'numero_credito']),
       clienteId: pickExistingColumn(creditColumns, ['cliente_id', 'client_id']),
       montoSolicitado: pickExistingColumn(creditColumns, ['monto_solicitado', 'amount_requested', 'monto']),
@@ -827,13 +856,15 @@ export const approveLoan = async (req, res) => {
       creditColumnMap.comisionPct ? `${creditColumnMap.comisionPct} AS comision_pct` : `NULL AS comision_pct`,
     ].join(', ');
 
+    const approveWhereCompany = creditColumnMap.empresaId && empresaId ? ` AND ${creditColumnMap.empresaId} = $2` : '';
+    const approveQueryParams = creditColumnMap.empresaId && empresaId ? [creditId, empresaId] : [creditId];
     const creditResult = await dbClient.query(
       `SELECT ${selectList}
        FROM op.creditos
        WHERE ${creditColumnMap.id} = $1
-         AND ${creditColumnMap.estado} = 'PENDIENTE'
+         AND ${creditColumnMap.estado} = 'PENDIENTE'${approveWhereCompany}
        FOR UPDATE`,
-      [creditId],
+      approveQueryParams,
     );
     if (creditResult.rowCount === 0) {
       await dbClient.query('ROLLBACK');
@@ -845,7 +876,7 @@ export const approveLoan = async (req, res) => {
     const parsedCalculo = parsedObservaciones.calculo ?? {};
     const frecuencia = normalizeFrequency(credit.frecuencia_pago ?? parsedCalculo.frecuencia ?? 'MENSUAL');
 
-    const parameters = await getFinancialParameters();
+    const parameters = await getFinancialParameters(empresaId);
     const seguroVidaPct = parseNumber(credit.seguro_vida_pct ?? parsedCalculo.seguroVidaPct, parameters.seguroVidaPct);
     const seguroDanosPct = parseNumber(credit.seguro_danos_pct ?? parsedCalculo.seguroDanosPct, parameters.seguroDanosPct);
     const comisionPct = parseNumber(credit.comision_pct ?? parsedCalculo.comisionPct, parameters.comisionPct);
@@ -863,6 +894,7 @@ export const approveLoan = async (req, res) => {
 
     const amortizationColumns = await getTableColumns(dbClient, 'op', 'amortizaciones');
     const amortizationColumnMap = {
+      empresaId: pickExistingColumn(amortizationColumns, ['empresa_id']),
       creditoId: pickExistingColumn(amortizationColumns, ['credito_id', 'loan_id']),
       numeroCuota: pickExistingColumn(amortizationColumns, ['numero_cuota', 'payment_number']),
       fechaVencimiento: pickExistingColumn(amortizationColumns, ['fecha_vencimiento', 'due_date']),
@@ -899,6 +931,7 @@ export const approveLoan = async (req, res) => {
         [amortizationColumnMap.cuotaTotal]: row.cuotaTotal,
         [amortizationColumnMap.saldoCapital]: row.saldoCapital,
       };
+      if (amortizationColumnMap.empresaId && empresaId) amortizationPayload[amortizationColumnMap.empresaId] = empresaId;
       if (amortizationColumnMap.estado) amortizationPayload[amortizationColumnMap.estado] = 'PENDIENTE';
       if (amortizationColumnMap.seguroVida) amortizationPayload[amortizationColumnMap.seguroVida] = row.seguroVida;
       if (amortizationColumnMap.seguroDanos) amortizationPayload[amortizationColumnMap.seguroDanos] = row.seguroDanos;
@@ -964,6 +997,7 @@ export const rejectLoan = async (req, res) => {
     }
 
     const creditId = parseInt(req.params.id, 10);
+    const empresaId = req.empresaId;
     const rejectionReason = req.body.rejectionReason ?? req.body.observaciones ?? 'Solicitud rechazada';
     if (!Number.isInteger(creditId) || creditId <= 0) {
       return res.status(400).json({ success: false, message: 'ID de credito invalido' });
@@ -974,6 +1008,7 @@ export const rejectLoan = async (req, res) => {
     const creditColumns = await getTableColumns(dbClient, 'op', 'creditos');
     const creditColumnMap = {
       id: pickExistingColumn(creditColumns, ['id']),
+      empresaId: pickExistingColumn(creditColumns, ['empresa_id']),
       codigo: pickExistingColumn(creditColumns, ['codigo', 'numero_credito']),
       clienteId: pickExistingColumn(creditColumns, ['cliente_id', 'client_id']),
       estado: pickExistingColumn(creditColumns, ['estado', 'status']),
@@ -987,6 +1022,8 @@ export const rejectLoan = async (req, res) => {
       throw new Error('La tabla op.creditos no tiene columnas minimas para rechazar');
     }
 
+    const rejectWhereCompany = creditColumnMap.empresaId && empresaId ? ` AND ${creditColumnMap.empresaId} = $2` : '';
+    const rejectParams = creditColumnMap.empresaId && empresaId ? [creditId, empresaId] : [creditId];
     const selectedCreditResult = await dbClient.query(
       `SELECT ${creditColumnMap.id} AS id,
               ${creditColumnMap.estado} AS estado,
@@ -995,9 +1032,9 @@ export const rejectLoan = async (req, res) => {
               ${creditColumnMap.observaciones ? `${creditColumnMap.observaciones} AS observaciones` : `NULL AS observaciones`}
        FROM op.creditos
        WHERE ${creditColumnMap.id} = $1
-         AND ${creditColumnMap.estado} = 'PENDIENTE'
+         AND ${creditColumnMap.estado} = 'PENDIENTE'${rejectWhereCompany}
        FOR UPDATE`,
-      [creditId],
+      rejectParams,
     );
 
     if (selectedCreditResult.rowCount === 0) {
@@ -1052,9 +1089,13 @@ export const rejectLoan = async (req, res) => {
 
 export const getAllLoans = async (req, res) => {
   try {
-    const status = req.query.status ? normalizeStatus(req.query.status) : null;
+    const empresaId = req.empresaId;
+    const rawStatus = req.query.status ? String(req.query.status).trim() : '';
+    const statuses = rawStatus
+      ? rawStatus.split(',').map((s) => normalizeStatus(s)).filter(Boolean)
+      : [];
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
     const offset = (page - 1) * limit;
     const onlyOwnLoans = !canAuthorizeLoans(req.userRole);
     const creditColumns = await getTableColumns(pool, 'op', 'creditos');
@@ -1063,17 +1104,20 @@ export const getAllLoans = async (req, res) => {
       ? `COALESCE(first_row.cuota_total, cr.${creditQuotaColumn}) AS cuota_referencial`
       : `COALESCE(first_row.cuota_total, 0) AS cuota_referencial`;
 
-    const whereConditions = [];
-    const params = [];
-    if (status) {
-      params.push(status);
-      whereConditions.push(`cr.estado = $${params.length}`);
+    const whereConditions = ['cr.empresa_id = $1'];
+    const params = [empresaId];
+    if (statuses.length === 1) {
+      params.push(statuses[0]);
+      whereConditions.push(`UPPER(TRIM(cr.estado)) = $${params.length}`);
+    } else if (statuses.length > 1) {
+      params.push(statuses);
+      whereConditions.push(`UPPER(TRIM(cr.estado)) = ANY($${params.length}::text[])`);
     }
     if (onlyOwnLoans) {
       params.push(req.userId);
       whereConditions.push(`cr.asesor_id = $${params.length}`);
     }
-    const whereClause = whereConditions.length > 0 ? `WHERE ${whereConditions.join(' AND ')}` : '';
+    const whereClause = `WHERE ${whereConditions.join(' AND ')}`;
 
     params.push(limit);
     params.push(offset);
@@ -1082,7 +1126,7 @@ export const getAllLoans = async (req, res) => {
       `SELECT cr.id,
               cr.codigo,
               cr.cliente_id,
-              (cl.nombres || ' ' || cl.apellidos) AS cliente_nombre,
+              TRIM(CONCAT(cl.nombres, ' ', CASE WHEN cl.apellidos = '.' THEN '' ELSE cl.apellidos END)) AS cliente_nombre,
               cl.email AS cliente_email,
               cr.tipo_credito,
               cr.monto_solicitado,
@@ -1111,11 +1155,14 @@ export const getAllLoans = async (req, res) => {
       params,
     );
 
-    const countParams = [];
-    const countWhereConditions = [];
-    if (status) {
-      countParams.push(status);
-      countWhereConditions.push(`cr.estado = $${countParams.length}`);
+    const countParams = [empresaId];
+    const countWhereConditions = ['cr.empresa_id = $1'];
+    if (statuses.length === 1) {
+      countParams.push(statuses[0]);
+      countWhereConditions.push(`UPPER(TRIM(cr.estado)) = $${countParams.length}`);
+    } else if (statuses.length > 1) {
+      countParams.push(statuses);
+      countWhereConditions.push(`UPPER(TRIM(cr.estado)) = ANY($${countParams.length}::text[])`);
     }
     if (onlyOwnLoans) {
       countParams.push(req.userId);
@@ -1124,7 +1171,7 @@ export const getAllLoans = async (req, res) => {
     const countResult = await query(
       `SELECT COUNT(*)::int AS total
        FROM op.creditos cr
-       ${countWhereConditions.length > 0 ? `WHERE ${countWhereConditions.join(' AND ')}` : ''}`,
+       WHERE ${countWhereConditions.join(' AND ')}`,
       countParams,
     );
 
@@ -1179,14 +1226,15 @@ export const getAllLoans = async (req, res) => {
 
 export const getLoanDetails = async (req, res) => {
   try {
+    const empresaId = req.empresaId;
     const creditId = parseInt(req.params.id, 10);
     const onlyOwnLoans = !canAuthorizeLoans(req.userRole);
-    const params = [creditId];
+    const params = [creditId, empresaId];
     const ownershipFilter = onlyOwnLoans ? ` AND cr.asesor_id = $${params.push(req.userId)}` : '';
 
     const loanResult = await query(
       `SELECT cr.*,
-              (cl.nombres || ' ' || cl.apellidos) AS cliente_nombre,
+              TRIM(CONCAT(cl.nombres, ' ', CASE WHEN cl.apellidos = '.' THEN '' ELSE cl.apellidos END)) AS cliente_nombre,
               cl.email AS cliente_email,
               cl.telefono AS cliente_telefono,
               (ua.nombres || ' ' || ua.apellidos) AS asesor_nombre,
@@ -1195,7 +1243,7 @@ export const getLoanDetails = async (req, res) => {
        JOIN cl.clientes cl ON cl.id = cr.cliente_id
        LEFT JOIN us.usuarios ua ON ua.id = cr.asesor_id
        LEFT JOIN us.usuarios up ON up.id = cr.aprobado_por
-       WHERE cr.id = $1${ownershipFilter}`,
+       WHERE cr.id = $1 AND cr.empresa_id = $2${ownershipFilter}`,
       params,
     );
 
@@ -1263,18 +1311,21 @@ export const registerInstallmentPayment = async (req, res) => {
     const creditColumns = await getTableColumns(dbClient, 'op', 'creditos');
     const creditColumnMap = {
       id: pickExistingColumn(creditColumns, ['id']),
+      empresaId: pickExistingColumn(creditColumns, ['empresa_id']),
       estado: pickExistingColumn(creditColumns, ['estado', 'status']),
     };
     if (!creditColumnMap.id || !creditColumnMap.estado) {
       throw new Error('La tabla op.creditos no tiene columnas minimas para validar pago');
     }
 
+    const payWhereCompany = creditColumnMap.empresaId && req.empresaId ? ` AND ${creditColumnMap.empresaId} = $2` : '';
+    const payParams = creditColumnMap.empresaId && req.empresaId ? [creditId, req.empresaId] : [creditId];
     const creditResult = await dbClient.query(
       `SELECT ${creditColumnMap.id} AS id, ${creditColumnMap.estado} AS estado
        FROM op.creditos
-       WHERE ${creditColumnMap.id} = $1
+       WHERE ${creditColumnMap.id} = $1${payWhereCompany}
        FOR UPDATE`,
-      [creditId],
+      payParams,
     );
 
     if (creditResult.rowCount === 0) {

@@ -1,175 +1,107 @@
 ﻿// pages/Login.tsx
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/hooks/useAuth';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { AlertCircle, LogIn, Shield, Building, Calculator, TrendingUp, Cloud, Key, Banknote, User } from 'lucide-react';
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
+import { fetchPublicBranding, type CompanyInfo } from "@/lib/companyApi";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AlertCircle, LogIn, Shield, Calculator, TrendingUp, Cloud, Key, Banknote, User } from "lucide-react";
 
 const Login = () => {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
+  const [branding, setBranding] = useState<CompanyInfo | null>(null);
   const navigate = useNavigate();
   const { login } = useAuth();
+
+  useEffect(() => {
+    fetchPublicBranding()
+      .then((company) => setBranding(company))
+      .catch(() => setBranding(null));
+  }, []);
+
+  const brandName = branding?.nombre || "Credia";
+  const brandSubtitle = branding?.razon_social || "Sistema de Simulacion Crediticia";
+  const supportEmail = branding?.soporte_email || branding?.email || "";
+  const supportPhone = branding?.soporte_telefono || branding?.telefono || "";
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setError('');
+    setError("");
 
     try {
-      await login(username, password);
-      navigate('/dashboard');
+      await login(username.trim(), password, remember);
+      navigate("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo iniciar sesion');
+      setError(err instanceof Error ? err.message : "No se pudo iniciar sesion");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 p-4 flex flex-col md:flex-row items-center justify-center">
-      {/* Left side - Brand/Info */}
-      <div className="md:w-1/2 max-w-lg p-8 md:p-12">
-        <div className="mb-10">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="relative">
-              <div className="bg-gradient-to-r from-cyan-600 to-blue-600 p-3 rounded-xl shadow-lg">
-                <Banknote className="h-8 w-8 text-white" />
-              </div>
-              <div className="absolute -top-2 -right-2 bg-gradient-to-r from-emerald-500 to-green-500 p-1.5 rounded-full shadow-md">
-                <Cloud className="h-4 w-4 text-white" />
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-gradient-to-br from-gray-50 to-blue-50 px-4 py-6 md:flex-row md:gap-8 md:p-8">
+      {/* Form first on mobile, right on desktop */}
+      <div className="order-1 w-full max-w-md md:order-2 md:w-1/2">
+        <Card className="border-gray-200 shadow-2xl">
+          <CardHeader className="space-y-2 pb-5">
+            <div className="mb-1 flex justify-center">
+              <div className="rounded-full bg-gradient-to-r from-cyan-600 to-blue-600 p-3.5 shadow-lg">
+                <Key className="h-6 w-6 text-white sm:h-7 sm:w-7" />
               </div>
             </div>
-            <div>
-              <h1 className="text-3xl md:text-4xl font-bold text-gray-900">
-                <span className="bg-gradient-to-r from-cyan-600 to-blue-600 bg-clip-text text-transparent">
-                  Credia
-                </span>
-              </h1>
-              <p className="text-lg font-medium text-gray-700 mt-1">
-                Sistema de Simulacion Crediticia
-              </p>
-              <p className="text-sm text-gray-500 mt-1">
-                Plataforma Cloudix • Version 3.0
-              </p>
-            </div>
-          </div>
-          <p className="text-lg text-gray-600 mb-6 border-l-4 border-cyan-500 pl-4 py-1">
-            Solucion integral para analisis y simulacion de productos crediticios
-          </p>
-        </div>
-
-        <div className="space-y-8">
-          <div className="flex items-start gap-4">
-            <div className="bg-gradient-to-r from-cyan-100 to-blue-100 p-3 rounded-xl shadow-sm">
-              <Calculator className="h-7 w-7 text-cyan-600" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-gray-900 mb-1 text-lg">Simulacion Previa</h3>
-              <p className="text-gray-600">Calculos precisos de tasas, plazos y cuotas en tiempo real</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4">
-            <div className="bg-gradient-to-r from-emerald-100 to-green-100 p-3 rounded-xl shadow-sm">
-              <TrendingUp className="h-7 w-7 text-emerald-600" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-gray-900 mb-1 text-lg">Dashboard Analitico</h3>
-              <p className="text-gray-600">Metricas financieras y reportes ejecutivos automatizados</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-4">
-            <div className="bg-gradient-to-r from-violet-100 to-purple-100 p-3 rounded-xl shadow-sm">
-              <Shield className="h-7 w-7 text-violet-600" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-gray-900 mb-1 text-lg">Seguridad Garantizada</h3>
-              <p className="text-gray-600">Infraestructura Cloudix con encriptacion AES-256</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-12 p-5 bg-gradient-to-r from-gray-50 to-blue-50 rounded-xl border border-gray-200 shadow-sm">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="bg-gradient-to-r from-cyan-500 to-blue-500 p-2 rounded-lg">
-              <Cloud className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-gray-700">
-                Desarrollado por Cloudix Technologies
-              </p>
-              <p className="text-xs text-gray-600 mt-1">
-                Patente CLX-CREDIA-2026 • Certificacion ISO 27001
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Right side - Login Form */}
-      <div className="md:w-1/2 max-w-md w-full">
-        <Card className="shadow-2xl border-gray-200">
-          <CardHeader className="space-y-2 pb-6">
-            <div className="flex justify-center mb-2">
-              <div className="bg-gradient-to-r from-cyan-600 to-blue-600 p-4 rounded-full shadow-lg">
-                <Key className="h-7 w-7 text-white" />
-              </div>
-            </div>
-            <CardTitle className="text-2xl text-center font-bold text-gray-900">
+            <CardTitle className="text-center text-xl font-bold text-gray-900 sm:text-2xl">
               Acceso al Sistema
             </CardTitle>
             <CardDescription className="text-center text-gray-600">
-              Plataforma Credia v3.0
+              {brandName} • Plataforma Multiempresa
             </CardDescription>
           </CardHeader>
 
           <CardContent>
             {error && (
-              <Alert variant="destructive" className="mb-6 border-red-200">
+              <Alert variant="destructive" className="mb-5 border-red-200">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription className="font-medium">{error}</AlertDescription>
               </Alert>
             )}
 
-            <form onSubmit={handleLogin} className="space-y-5">
-              <div className="space-y-2.5">
-                <Label htmlFor="username" className="text-gray-700 font-medium flex items-center gap-2">
-                  <span className="bg-gray-100 p-1 rounded">
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="username" className="flex items-center gap-2 font-medium text-gray-700">
+                  <span className="rounded bg-gray-100 p-1">
                     <User className="h-3.5 w-3.5 text-gray-600" />
                   </span>
-                  Usuario
+                  Usuario o correo
                 </Label>
                 <div className="relative">
                   <Input
                     id="username"
                     type="text"
-                    placeholder="admin"
+                    placeholder="Ingresa tu usuario"
+                    autoComplete="username"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     required
-                    className="h-12 pl-10 bg-gray-50 border-gray-300 focus:border-cyan-500 focus:ring-cyan-500"
+                    className="h-11 bg-gray-50 pl-10 border-gray-300 focus:border-cyan-500 focus:ring-cyan-500"
                   />
-                  <div className="absolute left-3 top-3.5 text-gray-400">
+                  <div className="absolute left-3 top-3 text-gray-400">
                     <span className="text-sm font-medium">@</span>
                   </div>
                 </div>
-                <p className="text-xs text-gray-500">
-                  Ingresa tu usuario de acceso
-                </p>
               </div>
 
-              <div className="space-y-2.5">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="password" className="text-gray-700 font-medium flex items-center gap-2">
-                    <span className="bg-gray-100 p-1 rounded">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="password" className="flex items-center gap-2 font-medium text-gray-700">
+                    <span className="rounded bg-gray-100 p-1">
                       <Shield className="h-3.5 w-3.5 text-gray-600" />
                     </span>
                     Contrasena de Acceso
@@ -177,10 +109,10 @@ const Login = () => {
                   <Button
                     type="button"
                     variant="link"
-                    className="px-0 text-cyan-600 hover:text-cyan-800 text-sm font-medium"
+                    className="h-auto px-0 text-xs font-medium text-cyan-600 hover:text-cyan-800 sm:text-sm"
                     onClick={() =>
                       alert(
-                        'Si olvidaste tu contrasena, un administrador puede restablecerla en Configuracion > Usuarios. Si eres el unico admin, la clave debe cambiarse directo en PostgreSQL.',
+                        "Si olvidaste tu contrasena, un administrador puede restablecerla en Configuracion > Usuarios.",
                       )
                     }
                   >
@@ -191,17 +123,20 @@ const Login = () => {
                   id="password"
                   type="password"
                   placeholder="Ingresa tu contrasena"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="h-12 bg-gray-50 border-gray-300 focus:border-cyan-500 focus:ring-cyan-500"
+                  className="h-11 bg-gray-50 border-gray-300 focus:border-cyan-500 focus:ring-cyan-500"
                 />
               </div>
 
-              <div className="flex items-center space-x-2.5 pt-2">
+              <div className="flex items-center space-x-2.5 pt-1">
                 <input
                   type="checkbox"
                   id="remember"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
                   className="h-4 w-4 rounded border-gray-300 text-cyan-600 focus:ring-cyan-500"
                 />
                 <Label htmlFor="remember" className="text-sm font-normal text-gray-600">
@@ -209,75 +144,115 @@ const Login = () => {
                 </Label>
               </div>
 
-              <Button 
-                type="submit" 
-                className="w-full h-12 text-base font-semibold bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700 shadow-md hover:shadow-lg transition-all"
+              <Button
+                type="submit"
+                className="h-11 w-full bg-gradient-to-r from-cyan-600 to-blue-600 text-base font-semibold shadow-md transition-all hover:from-cyan-700 hover:to-blue-700 hover:shadow-lg"
                 disabled={loading}
               >
                 {loading ? (
                   <>
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                    <div className="mr-2 h-5 w-5 animate-spin rounded-full border-b-2 border-white" />
                     Verificando credenciales...
                   </>
                 ) : (
                   <>
                     <LogIn className="mr-2.5 h-5 w-5" />
-                    Ingresar a Credia
+                    Ingresar a {brandName}
                   </>
                 )}
               </Button>
             </form>
-
-            <div className="my-8">
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-200"></div>
-                </div>
-                <div className="relative flex justify-center text-sm">
-                  <span className="px-3 bg-white text-gray-500 font-medium">
-                    Sistema Certificado
-                  </span>
-                </div>
-              </div>
-              <p className="text-center text-xs text-gray-500 mt-4">
-                Acceso restringido a personal autorizado.
-                <br />
-                Toda actividad es monitoreada y registrada.
-              </p>
-            </div>
           </CardContent>
 
-          <CardFooter className="flex flex-col pt-2 border-t border-gray-100">
-            <div className="text-center w-full">
-              <div className="inline-flex items-center gap-2 text-xs text-gray-500 mb-3">
+          <CardFooter className="flex flex-col border-t border-gray-100 pt-3">
+            <div className="w-full text-center">
+              <div className="mb-2 inline-flex items-center gap-2 text-xs text-gray-500">
                 <Shield className="h-3 w-3 text-green-500" />
-                <span>Conexion segura • SSL/TLS encriptado</span>
-                <Shield className="h-3 w-3 text-green-500" />
+                <span>Conexion segura • Acceso autorizado</span>
               </div>
               <p className="text-xs text-gray-500">
-                © {new Date().getFullYear()} Credia v3.0 • 
-                <span className="text-cyan-600 font-medium mx-1">Cloudix Technologies</span>
-              </p>
-              <p className="text-[10px] text-gray-400 mt-1">
-                Patente CLX-CREDIA-2026-001 • Todos los derechos reservados
+                © {new Date().getFullYear()} {brandName}
               </p>
             </div>
           </CardFooter>
         </Card>
 
-        <div className="mt-6 text-center">
-          <div className="inline-flex items-center gap-2 text-sm text-gray-600 bg-gray-50 px-4 py-2.5 rounded-lg border border-gray-200">
-            <Cloud className="h-4 w-4 text-cyan-500" />
-            <span>
-              Soporte tecnico:{' '}
-              <Button
-                variant="link"
-                className="px-1 text-cyan-600 hover:text-cyan-800 text-sm font-medium"
-                onClick={() => alert('Soporte Cloudix\nEmail: soporte@cloudix.tech\nTel: (505) 5734-6264\nHorario: 24/7')}
-              >
-                soporte@cloudix.tech
-              </Button>
-            </span>
+        {supportEmail && (
+          <div className="mt-4 text-center">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white/80 px-4 py-2 text-xs text-gray-600 sm:text-sm">
+              <Cloud className="h-4 w-4 text-cyan-500" />
+              <span>
+                Soporte:{" "}
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="font-medium text-cyan-600 hover:underline"
+                >
+                  {supportEmail}
+                </a>
+                {supportPhone ? ` • ${supportPhone}` : ""}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Brand/Info panel */}
+      <div className="order-2 w-full max-w-lg px-2 py-2 md:order-1 md:w-1/2 md:p-8">
+        <div className="mb-6 md:mb-8">
+          <div className="mb-3 flex items-center gap-3">
+            <div className="relative shrink-0">
+              <div className="rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 p-3 shadow-lg">
+                <Banknote className="h-7 w-7 text-white sm:h-8 sm:w-8" />
+              </div>
+              <div className="absolute -right-2 -top-2 rounded-full bg-gradient-to-r from-emerald-500 to-green-500 p-1.5 shadow-md">
+                <Cloud className="h-3.5 w-3.5 text-white" />
+              </div>
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-2xl font-bold text-gray-900 sm:text-3xl md:text-4xl">
+                <span className="bg-gradient-to-r from-cyan-600 to-blue-600 bg-clip-text text-transparent">
+                  {brandName}
+                </span>
+              </h1>
+              <p className="mt-0.5 text-sm font-medium text-gray-700 sm:text-base">
+                {brandSubtitle}
+              </p>
+            </div>
+          </div>
+          <p className="border-l-4 border-cyan-500 py-1 pl-4 text-sm text-gray-600 sm:text-base">
+            Solucion integral multiempresa para analisis, simulacion y seguimiento crediticio
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3 md:grid-cols-1 md:space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="shrink-0 rounded-xl bg-gradient-to-r from-cyan-100 to-blue-100 p-2.5 shadow-sm">
+              <Calculator className="h-5 w-5 text-cyan-600 sm:h-6 sm:w-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900 sm:text-base">Simulacion Previa</h3>
+              <p className="text-xs text-gray-600 sm:text-sm">Calculos precisos de tasas, plazos y cuotas desde BD</p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <div className="shrink-0 rounded-xl bg-gradient-to-r from-emerald-100 to-green-100 p-2.5 shadow-sm">
+              <TrendingUp className="h-5 w-5 text-emerald-600 sm:h-6 sm:w-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900 sm:text-base">Dashboard Analitico</h3>
+              <p className="text-xs text-gray-600 sm:text-sm">Metricas de cartera por empresa y reportes</p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3">
+            <div className="shrink-0 rounded-xl bg-gradient-to-r from-violet-100 to-purple-100 p-2.5 shadow-sm">
+              <Shield className="h-5 w-5 text-violet-600 sm:h-6 sm:w-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900 sm:text-base">Aislamiento Multiempresa</h3>
+              <p className="text-xs text-gray-600 sm:text-sm">Clientes, creditos y parametros separados por empresa</p>
+            </div>
           </div>
         </div>
       </div>

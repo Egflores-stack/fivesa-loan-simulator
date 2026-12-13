@@ -1,8 +1,12 @@
+import { getActiveCompanyHeader, type CompanyParameters } from "./companyApi";
+
 const API_BASE_URL =
   (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
 
 export type ConfigUser = {
   id: string;
+  empresa_id?: number | null;
+  empresa_nombre?: string;
   email: string;
   username: string;
   first_name: string;
@@ -16,17 +20,15 @@ export type ConfigUser = {
   created_at: string;
 };
 
-export type Parameters = {
-  diasMoraVencido: number;
-  cuotasVencido: number;
-};
+export type Parameters = CompanyParameters;
 
 type CreateUserPayload = {
   username: string;
   first_name: string;
   last_name: string;
   email: string;
-  company: string;
+  empresa_id?: number | null;
+  company?: string;
   access_type: string;
   description: string;
   role: string;
@@ -38,6 +40,7 @@ type UpdateUserPayload = {
   first_name?: string;
   last_name?: string;
   email?: string;
+  empresa_id?: number | null;
   company?: string;
   access_type?: string;
   description?: string;
@@ -53,6 +56,7 @@ type ChangeOwnPasswordPayload = {
 const buildHeaders = (token?: string) => ({
   "Content-Type": "application/json",
   ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  ...getActiveCompanyHeader(),
 });
 
 const parseError = async (response: Response) => {
@@ -60,8 +64,9 @@ const parseError = async (response: Response) => {
   return errorBody.message || "No se pudo completar la solicitud.";
 };
 
-export const fetchUsers = async (token: string): Promise<ConfigUser[]> => {
-  const response = await fetch(`${API_BASE_URL}/config/users`, {
+export const fetchUsers = async (token: string, showAll = false): Promise<ConfigUser[]> => {
+  const qs = showAll ? "?all=true" : "";
+  const response = await fetch(`${API_BASE_URL}/config/users${qs}`, {
     headers: buildHeaders(token),
   });
 
@@ -130,18 +135,12 @@ export const fetchParameters = async (token: string): Promise<Parameters> => {
     throw new Error(await parseError(response));
   }
 
-  const data = (await response.json()) as {
-    parameters: { dias_mora_vencido: number; cuotas_vencido: number };
-  };
-
-  return {
-    diasMoraVencido: data.parameters.dias_mora_vencido,
-    cuotasVencido: data.parameters.cuotas_vencido,
-  };
+  const data = (await response.json()) as { parameters: Parameters };
+  return data.parameters;
 };
 
 export const updateParameters = async (
-  payload: Parameters,
+  payload: Partial<Parameters>,
   token: string,
 ): Promise<Parameters> => {
   const response = await fetch(`${API_BASE_URL}/config/parameters`, {
@@ -154,14 +153,8 @@ export const updateParameters = async (
     throw new Error(await parseError(response));
   }
 
-  const data = (await response.json()) as {
-    parameters: { dias_mora_vencido: number; cuotas_vencido: number };
-  };
-
-  return {
-    diasMoraVencido: data.parameters.dias_mora_vencido,
-    cuotasVencido: data.parameters.cuotas_vencido,
-  };
+  const data = (await response.json()) as { parameters: Parameters };
+  return data.parameters;
 };
 
 export const changeOwnPassword = async (
