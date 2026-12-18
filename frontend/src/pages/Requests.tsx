@@ -16,6 +16,7 @@ import { formatCompanyCurrency } from "@/lib/companyApi";
 import {
   ApiRequestError,
   approveLoan,
+  calculateLoan,
   checkClientExists,
   createLoan,
   getClientById,
@@ -120,14 +121,41 @@ const safeNum = (v: number) => (Number.isFinite(v) ? v : 0);
 const err = (m: FieldErrors, k: string) => (m[k] ? <p className="text-xs font-medium text-red-600">{m[k]}</p> : null);
 const nextStep = (s: Step): Step => (s === 1 ? 2 : s === 2 ? 3 : 4);
 const prevStep = (s: Step): Step => (s === 4 ? 3 : s === 3 ? 2 : 1);
+const oneMonthFromNow = () => {
+  const d = new Date();
+  d.setMonth(d.getMonth() + 1);
+  return `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, "0")}-${`${d.getDate()}`.padStart(2, "0")}`;
+};
 
 const Requests = () => {
-  const { user, company, activeCompanyId, catalogs } = useAuth();
+  const { user, company, activeCompanyId, companyParameters, catalogs } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const isFormMode = location.pathname === "/requests/new";
   const isAuthorizationMode = location.pathname === "/authorizations";
   const canAuthorize = user?.role === "Administrador" || user?.role === "Supervisor";
+
+  const loanTypeOptions = useMemo(() => {
+    const items = catalogs.TIPO_CREDITO || [];
+    return items.length > 0
+      ? items
+      : [
+          { id: 1, grupo: "TIPO_CREDITO", codigo: "PERSONAL", nombre: "Personal", orden: 1, activo: true },
+          { id: 2, grupo: "TIPO_CREDITO", codigo: "COMERCIAL", nombre: "Comercial", orden: 2, activo: true },
+          { id: 3, grupo: "TIPO_CREDITO", codigo: "HIPOTECARIO", nombre: "Hipotecario", orden: 3, activo: true },
+        ];
+  }, [catalogs.TIPO_CREDITO]);
+
+  const frequencyOptions = useMemo(() => {
+    const items = catalogs.FRECUENCIA_PAGO || [];
+    return items.length > 0
+      ? items
+      : [
+          { id: 1, grupo: "FRECUENCIA_PAGO", codigo: "SEMANAL", nombre: "Semanal", orden: 1, activo: true },
+          { id: 2, grupo: "FRECUENCIA_PAGO", codigo: "QUINCENAL", nombre: "Quincenal", orden: 2, activo: true },
+          { id: 3, grupo: "FRECUENCIA_PAGO", codigo: "MENSUAL", nombre: "Mensual", orden: 3, activo: true },
+        ];
+  }, [catalogs.FRECUENCIA_PAGO]);
 
   const idTypeOptions = useMemo(() => {
     const items = catalogs.TIPO_IDENTIFICACION || [];
@@ -153,6 +181,17 @@ const Requests = () => {
   const [showRejectionDialog, setShowRejectionDialog] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [simulationDraft, setSimulationDraft] = useState<SimulationDraft | null>(null);
+  const [creditAmount, setCreditAmount] = useState(companyParameters.montoDefault);
+  const [creditTermMonths, setCreditTermMonths] = useState(companyParameters.plazoDefault);
+  const [creditFrequency, setCreditFrequency] = useState<"SEMANAL" | "QUINCENAL" | "MENSUAL">("MENSUAL");
+  const [creditAnnualRate, setCreditAnnualRate] = useState(companyParameters.tasaDefault);
+  const [creditCommissionPct, setCreditCommissionPct] = useState(companyParameters.comisionPct);
+  const [creditLoanType, setCreditLoanType] = useState(loanTypeOptions[0]?.codigo || "PERSONAL");
+  const [creditDestino, setCreditDestino] = useState("");
+  const [creditFirstDueDate, setCreditFirstDueDate] = useState(oneMonthFromNow());
+  const [editingCreditParams, setEditingCreditParams] = useState(false);
+  const [loadingCreditCalc, setLoadingCreditCalc] = useState(false);
+  const [creditCalcError, setCreditCalcError] = useState("");
   const [clientOptions, setClientOptions] = useState<Array<{ id: number; label: string }>>([]);
   const [selectedClientId, setSelectedClientId] = useState<string>("");
   const [form, setForm] = useState<FormState>(initialForm);
@@ -166,16 +205,131 @@ const Requests = () => {
 
   useEffect(() => {
     if (!isFormMode) return;
+    const hydrateFromDraft = (draft: SimulationDraft) => {
+      setSimulationDraft(draft);
+      setCreditAmount(draft.monto_solicitado);
+      setCreditTermMonths(draft.plazo_meses);
+      setCreditFrequency(draft.frecuencia);
+      setCreditAnnualRate(draft.tasa_interes);
+      setCreditCommissionPct(draft.rates?.comisionPct ?? companyParameters.comisionPct);
+      setCreditLoanType(draft.tipo_credito || loanTypeOptions[0]?.codigo || "PERSONAL");
+      setCreditDestino(draft.destino || "");
+      setCreditFirstDueDate(draft.firstDueDate || oneMonthFromNow());
+      setEditingCreditParams(false);
+      setCreditCalcError("");
+    };
+
     const fromRoute = (location.state as { simulationDraft?: SimulationDraft } | null)?.simulationDraft;
-    if (fromRoute) return setSimulationDraft(fromRoute);
-    const raw = sessionStorage.getItem(SIMULATION_DRAFT_STORAGE_KEY);
-    if (!raw) return setSimulationDraft(null);
-    try {
-      setSimulationDraft(JSON.parse(raw));
-    } catch {
-      setSimulationDraft(null);
+    if (fromRoute) {
+      hydrateFromDraft(fromRoute);
+      return;
     }
-  }, [isFormMode, location.state]);
+
+    const raw = sessionStorage.getItem(SIMULATION_DRAFT_STORAGE_KEY);
+    if (raw) {
+      try {
+        hydrateFromDraft(JSON.parse(raw) as SimulationDraft);
+        return;
+      } catch {
+        sessionStorage.removeItem(SIMULATION_DRAFT_STORAGE_KEY);
+      }
+    }
+
+    setSimulationDraft(null);
+    setCreditAmount(companyParameters.montoDefault);
+    setCreditTermMonths(companyParameters.plazoDefault);
+    setCreditFrequency("MENSUAL");
+    setCreditAnnualRate(companyParameters.tasaDefault);
+    setCreditCommissionPct(companyParameters.comisionPct);
+    setCreditLoanType(loanTypeOptions[0]?.codigo || "PERSONAL");
+    setCreditDestino("");
+    setCreditFirstDueDate(oneMonthFromNow());
+    setEditingCreditParams(true);
+  }, [isFormMode, location.state, activeCompanyId, companyParameters, loanTypeOptions]);
+
+  useEffect(() => {
+    if (!isFormMode || !editingCreditParams) return;
+    let cancelled = false;
+
+    if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
+      setSimulationDraft(null);
+      setLoadingCreditCalc(false);
+      setCreditCalcError("El monto debe ser mayor a 0.");
+      return;
+    }
+    if (!Number.isInteger(creditTermMonths) || creditTermMonths <= 0) {
+      setSimulationDraft(null);
+      setLoadingCreditCalc(false);
+      setCreditCalcError("El plazo debe ser mayor a 0 meses.");
+      return;
+    }
+    const parsedDate = creditFirstDueDate ? new Date(creditFirstDueDate) : null;
+    if (!creditFirstDueDate || !parsedDate || Number.isNaN(parsedDate.getTime())) {
+      setSimulationDraft(null);
+      setLoadingCreditCalc(false);
+      setCreditCalcError("Ingresa una fecha valida de primer vencimiento.");
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        setLoadingCreditCalc(true);
+        setCreditCalcError("");
+        const result = await calculateLoan({
+          monto_solicitado: creditAmount,
+          plazo_meses: creditTermMonths,
+          frecuencia: creditFrequency,
+          tasa_interes: creditAnnualRate,
+          comisionPct: creditCommissionPct,
+          firstDueDate: creditFirstDueDate,
+        });
+        if (!cancelled) {
+          setSimulationDraft({
+            monto_solicitado: creditAmount,
+            plazo_meses: creditTermMonths,
+            frecuencia: creditFrequency,
+            tasa_interes: creditAnnualRate,
+            tipo_credito: creditLoanType,
+            destino: creditDestino.trim(),
+            firstDueDate: creditFirstDueDate,
+            rates: result.rates,
+            calculation: result.calculation,
+            amortization: result.amortization,
+          });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setSimulationDraft(null);
+          setCreditCalcError(
+            error instanceof Error && error.message
+              ? error.message
+              : "No se pudo calcular la cuota del credito.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingCreditCalc(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    isFormMode,
+    editingCreditParams,
+    creditAmount,
+    creditTermMonths,
+    creditFrequency,
+    creditAnnualRate,
+    creditCommissionPct,
+    creditLoanType,
+    creditDestino,
+    creditFirstDueDate,
+    activeCompanyId,
+  ]);
 
   useEffect(() => {
     if (!isFormMode) return;
@@ -450,17 +604,17 @@ const Requests = () => {
     return (
       <AppLayout title="Nueva Solicitud" subtitle="Stepper de captura de solicitud">
         <div className="space-y-6">
-          <Card className="border-gray-200 shadow-xl">
-            <CardContent className="grid grid-cols-1 gap-2 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="osmo-card">
+            <CardContent className="grid grid-cols-2 gap-2 p-4 lg:grid-cols-4">
               {steps.map((s) => (
                 <div
                   key={s.id}
-                  className={`rounded-xl border px-3 py-2.5 text-sm font-semibold ${
+                  className={`rounded-2xl border px-3 py-2.5 text-xs font-bold sm:text-sm ${
                     s.id === step
-                      ? "border-cyan-300 bg-gradient-to-r from-cyan-50 to-blue-50 text-cyan-800 shadow-md"
+                      ? "osmo-glow border-primary bg-primary text-primary-foreground"
                       : s.id < step
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                        : "border-gray-200 bg-white text-gray-500"
+                        ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : "border-border bg-muted/40 text-muted-foreground"
                   }`}
                 >
                   Paso {s.id}: {s.label}
@@ -469,52 +623,157 @@ const Requests = () => {
             </CardContent>
           </Card>
 
-          <Card className="border-gray-200 shadow-xl">
-            <CardHeader>
-              <CardTitle className="text-base sm:text-lg">Resumen de simulacion</CardTitle>
-              <CardDescription>Datos transferidos desde Simulador</CardDescription>
+          <Card className="osmo-card">
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-base sm:text-lg">Condiciones del credito</CardTitle>
+                <CardDescription>
+                  {editingCreditParams
+                    ? "Define monto, plazo, frecuencia y tasa directamente o ajusta los datos del Simulador"
+                    : "Datos transferidos desde Simulador"}
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-fit rounded-full border-border"
+                onClick={() => setEditingCreditParams((prev) => !prev)}
+              >
+                {editingCreditParams ? "Ver solo resumen" : "Editar condiciones"}
+              </Button>
             </CardHeader>
-            <CardContent>
-              {!simulationDraft ? (
-                <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-amber-700">
-                    Para crear una solicitud primero debes simular el monto, plazo y tasa en el Simulador.
-                  </p>
-                  <Button
-                    className="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700"
-                    onClick={() => navigate("/simulator")}
-                  >
-                    Ir al Simulador
-                  </Button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-                  <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
-                    <p className="text-xs text-gray-500">Monto</p>
-                    <p className="truncate text-base font-bold text-gray-900 sm:text-lg">{fmt(simulationDraft.monto_solicitado)}</p>
+            <CardContent className="space-y-4">
+              {editingCreditParams && (
+                <div className="grid gap-3 rounded-2xl border border-border bg-muted/30 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-1.5">
+                    <Label>Monto ({company?.moneda_codigo || "NIO"})</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      step={companyParameters.montoStep}
+                      value={creditAmount}
+                      onChange={(e) => setCreditAmount(Math.max(0, Number(e.target.value) || 0))}
+                    />
                   </div>
-                  <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
-                    <p className="text-xs text-gray-500">Plazo</p>
-                    <p className="text-base font-bold text-gray-900 sm:text-lg">{simulationDraft.plazo_meses} meses</p>
+                  <div className="space-y-1.5">
+                    <Label>Plazo (meses)</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={companyParameters.plazoMax}
+                      value={creditTermMonths}
+                      onChange={(e) => setCreditTermMonths(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                    />
                   </div>
-                  <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
-                    <p className="text-xs text-gray-500">Frecuencia</p>
-                    <p className="text-base font-bold text-gray-900 sm:text-lg">{simulationDraft.frecuencia}</p>
+                  <div className="space-y-1.5">
+                    <Label>Frecuencia de pago</Label>
+                    <Select
+                      value={creditFrequency}
+                      onValueChange={(v) => setCreditFrequency(v as "SEMANAL" | "QUINCENAL" | "MENSUAL")}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {frequencyOptions.map((item) => (
+                          <SelectItem key={item.codigo} value={item.codigo}>
+                            {item.nombre}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
-                    <p className="text-xs text-gray-500">Tasa</p>
-                    <p className="text-base font-bold text-gray-900 sm:text-lg">{simulationDraft.tasa_interes.toFixed(2)}%</p>
+                  <div className="space-y-1.5">
+                    <Label>Tasa por periodo (%)</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={creditAnnualRate}
+                      onChange={(e) => setCreditAnnualRate(Math.max(0, Number(e.target.value) || 0))}
+                    />
                   </div>
-                  <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
-                    <p className="text-xs text-gray-500">Tipo</p>
-                    <p className="truncate text-base font-bold text-gray-900 sm:text-lg">{simulationDraft.tipo_credito}</p>
+                  <div className="space-y-1.5">
+                    <Label>Comision (%)</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={creditCommissionPct}
+                      onChange={(e) => setCreditCommissionPct(Math.max(0, Number(e.target.value) || 0))}
+                    />
                   </div>
-                  <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
-                    <p className="text-xs text-gray-500">Cuota</p>
-                    <p className="truncate text-base font-bold text-gray-900 sm:text-lg">{fmt(simulationDraft.calculation.cuotaReferencial)}</p>
+                  <div className="space-y-1.5">
+                    <Label>Primer vencimiento</Label>
+                    <Input
+                      type="date"
+                      value={creditFirstDueDate}
+                      onChange={(e) => setCreditFirstDueDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Tipo de credito</Label>
+                    <Select value={creditLoanType} onValueChange={setCreditLoanType}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {loanTypeOptions.map((item) => (
+                          <SelectItem key={item.codigo} value={item.codigo}>
+                            {item.nombre}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Destino</Label>
+                    <Input
+                      value={creditDestino}
+                      onChange={(e) => setCreditDestino(e.target.value)}
+                      placeholder="Opcional"
+                    />
                   </div>
                 </div>
               )}
+
+              {creditCalcError && (
+                <Alert variant="destructive" className="border-red-200">
+                  <AlertDescription>{creditCalcError}</AlertDescription>
+                </Alert>
+              )}
+
+              {loadingCreditCalc ? (
+                <p className="text-sm text-muted-foreground">Calculando cuota de la solicitud...</p>
+              ) : simulationDraft ? (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                  <div className="rounded-2xl border border-border bg-muted/40 p-3">
+                    <p className="text-xs text-muted-foreground">Monto</p>
+                    <p className="truncate text-base font-bold tabular-nums text-foreground sm:text-lg">{fmt(simulationDraft.monto_solicitado)}</p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-muted/40 p-3">
+                    <p className="text-xs text-muted-foreground">Plazo</p>
+                    <p className="text-base font-bold tabular-nums text-foreground sm:text-lg">{simulationDraft.plazo_meses} meses</p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-muted/40 p-3">
+                    <p className="text-xs text-muted-foreground">Frecuencia</p>
+                    <p className="text-base font-bold text-foreground sm:text-lg">{simulationDraft.frecuencia}</p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-muted/40 p-3">
+                    <p className="text-xs text-muted-foreground">Tasa</p>
+                    <p className="text-base font-bold tabular-nums text-foreground sm:text-lg">{simulationDraft.tasa_interes.toFixed(2)}%</p>
+                  </div>
+                  <div className="rounded-2xl border border-border bg-muted/40 p-3">
+                    <p className="text-xs text-muted-foreground">Tipo</p>
+                    <p className="truncate text-base font-bold text-foreground sm:text-lg">{simulationDraft.tipo_credito}</p>
+                  </div>
+                  <div className="rounded-2xl border border-primary/30 bg-primary/15 p-3">
+                    <p className="text-xs text-primary dark:text-[#A78BFA]">Cuota</p>
+                    <p className="truncate text-base font-extrabold tabular-nums text-primary dark:text-[#A78BFA] sm:text-lg">{fmt(simulationDraft.calculation.cuotaReferencial)}</p>
+                  </div>
+                </div>
+              ) : null}
             </CardContent>
           </Card>
 
@@ -524,13 +783,13 @@ const Requests = () => {
             </Alert>
           )}
           {existingClientNotice && (
-            <Alert className="border-cyan-200 bg-cyan-50 text-cyan-800">
+            <Alert className="rounded-2xl border-primary/30 bg-primary/10 text-primary dark:text-[#A78BFA]">
               <AlertDescription>{existingClientNotice}</AlertDescription>
             </Alert>
           )}
 
           {step === 1 && (
-            <Card className="border-gray-200 shadow-xl">
+            <Card className="osmo-card">
               <CardHeader>
                 <CardTitle className="text-base sm:text-lg">Datos del Cliente</CardTitle>
               </CardHeader>
@@ -602,7 +861,7 @@ const Requests = () => {
           )}
 
           {step === 2 && (
-            <Card className="border-gray-200 shadow-xl">
+            <Card className="osmo-card">
               <CardHeader>
                 <CardTitle className="text-base sm:text-lg">Perfil</CardTitle>
               </CardHeader>
@@ -645,7 +904,7 @@ const Requests = () => {
           )}
 
           {step === 3 && (
-            <Card className="border-gray-200 shadow-xl">
+            <Card className="osmo-card">
               <CardHeader>
                 <CardTitle className="text-base sm:text-lg">Capacidad de Pago</CardTitle>
                 <CardDescription>Calculo en vivo de ingreso neto y disponibilidad final</CardDescription>
@@ -678,18 +937,18 @@ const Requests = () => {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Ingreso Neto</Label>
-                  <Input readOnly value={ingresoNeto.toFixed(2)} className="bg-gray-50" />
+                  <Input readOnly value={ingresoNeto.toFixed(2)} className="bg-muted/40" />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Disponibilidad Final</Label>
-                  <Input readOnly value={disponibilidadFinal.toFixed(2)} className={disponibilidadFinal < 0 ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"} />
+                  <Input readOnly value={disponibilidadFinal.toFixed(2)} className={disponibilidadFinal < 0 ? "bg-rose-500/15 text-rose-600 dark:text-rose-400" : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"} />
                 </div>
               </CardContent>
             </Card>
           )}
 
           {step === 4 && (
-            <Card className="border-gray-200 shadow-xl">
+            <Card className="osmo-card">
               <CardHeader>
                 <CardTitle className="text-base sm:text-lg">Garantias</CardTitle>
               </CardHeader>
@@ -758,15 +1017,15 @@ const Requests = () => {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Button
               variant="outline"
-              className="border-gray-300"
-              onClick={step === 1 ? () => navigate("/simulator") : () => setStep((s) => prevStep(s))}
+              className="rounded-full border-border px-5"
+              onClick={step === 1 ? () => navigate("/requests") : () => setStep((s) => prevStep(s))}
             >
-              {step === 1 ? "Volver al Simulador" : "Anterior"}
+              {step === 1 ? "Volver a Bandeja" : "Anterior"}
             </Button>
             {step < 4 ? (
               <Button
-                className="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700"
-                disabled={!simulationDraft}
+                className="osmo-glow rounded-full bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90"
+                disabled={!simulationDraft || loadingCreditCalc}
                 onClick={async () => {
                   if (!validateStep(step)) {
                     return toast({ title: "Datos incompletos", description: "Completa los campos obligatorios", variant: "destructive" });
@@ -779,9 +1038,9 @@ const Requests = () => {
               </Button>
             ) : (
               <Button
-                className="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700"
+                className="osmo-glow rounded-full bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90"
                 onClick={submitFivesa}
-                disabled={!simulationDraft || saving}
+                disabled={!simulationDraft || loadingCreditCalc || saving}
               >
                 {saving ? "Guardando..." : "Guardar Solicitud"}
               </Button>
@@ -795,7 +1054,7 @@ const Requests = () => {
   if (isAuthorizationMode && !canAuthorize) {
     return (
       <AppLayout title="Autorizaciones" subtitle="Acceso segun rol">
-        <Card className="border-gray-200 shadow-xl">
+        <Card className="osmo-card">
           <CardHeader>
             <CardTitle>Acceso restringido</CardTitle>
             <CardDescription>
@@ -817,16 +1076,17 @@ const Requests = () => {
       }
     >
       <div className="space-y-6">
-        <Card className="border-gray-200 shadow-xl">
+        <Card className="osmo-card">
           <CardContent className="p-4">
             <div className="flex flex-col gap-3 md:flex-row">
               <Input
                 placeholder="Buscar por codigo, cliente, email o tipo"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                className="rounded-full"
               />
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full md:w-56">
+                <SelectTrigger className="w-full rounded-full md:w-56">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -837,24 +1097,103 @@ const Requests = () => {
                   ))}
                 </SelectContent>
               </Select>
-              <Button variant="outline" className="border-gray-300" onClick={loadLoans} disabled={loading}>
+              <Button variant="outline" className="rounded-full border-border" onClick={loadLoans} disabled={loading}>
                 {loading ? "Actualizando..." : "Actualizar"}
               </Button>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-gray-200 shadow-xl">
+        <Card className="osmo-card">
           <CardHeader>
             <CardTitle className="text-base sm:text-lg">
               {isAuthorizationMode ? `Solicitudes por autorizar (${filteredRows.length})` : `Solicitudes (${filteredRows.length})`}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="rounded-md border">
+            {/* Vista Móvil: Tarjetas estilo Osmo */}
+            <div className="space-y-3 md:hidden">
+              {filteredRows.map((l) => (
+                <div key={l.id} className="rounded-2xl border border-border bg-muted/40 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-foreground">{l.cliente_nombre}</p>
+                      <p className="font-mono text-xs text-muted-foreground">{l.codigo} · {l.tipo_credito}</p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        l.estado === "APROBADO" || l.estado === "COMPLETADO"
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : l.estado === "RECHAZADO"
+                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      {l.estado}
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-2.5 text-xs">
+                    <div>
+                      <span className="text-muted-foreground">Monto: </span>
+                      <strong className="tabular-nums">{fmt(l.monto_solicitado)}</strong>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-muted-foreground">Cuota: </span>
+                      <strong className="tabular-nums text-primary dark:text-[#A78BFA]">{fmt(l.cuota_referencial ?? 0)}</strong>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 rounded-full border-border"
+                      onClick={() => {
+                        setSelectedLoan(l);
+                        setShowDetailsDialog(true);
+                      }}
+                    >
+                      Ver
+                    </Button>
+                    {isAuthorizationMode && canAuthorize && l.estado === "PENDIENTE" && (
+                      <>
+                        <Button
+                          size="sm"
+                          className="flex-1 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
+                          onClick={() => {
+                            setSelectedLoan(l);
+                            setShowApprovalDialog(true);
+                          }}
+                        >
+                          Aprobar
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          className="flex-1 rounded-full"
+                          onClick={() => {
+                            setSelectedLoan(l);
+                            setShowRejectionDialog(true);
+                          }}
+                        >
+                          Rechazar
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {!loading && filteredRows.length === 0 && (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  {isAuthorizationMode ? "No hay solicitudes pendientes por autorizar." : "No hay resultados para los filtros actuales."}
+                </p>
+              )}
+            </div>
+
+            {/* Vista Desktop */}
+            <div className="hidden overflow-x-auto rounded-2xl border border-border md:block">
               <Table className="min-w-[860px]">
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="border-border">
                     <TableHead>Codigo</TableHead>
                     <TableHead>Cliente</TableHead>
                     <TableHead>Tipo</TableHead>
@@ -869,33 +1208,33 @@ const Requests = () => {
                 </TableHeader>
                 <TableBody>
                   {filteredRows.map((l) => (
-                    <TableRow key={l.id}>
-                      <TableCell className="whitespace-nowrap font-medium">{l.codigo}</TableCell>
+                    <TableRow key={l.id} className="border-border tabular-nums">
+                      <TableCell className="whitespace-nowrap font-mono text-xs font-semibold">{l.codigo}</TableCell>
                       <TableCell>
                         <div className="text-sm">
-                          <p className="font-medium">{l.cliente_nombre}</p>
+                          <p className="font-semibold">{l.cliente_nombre}</p>
                           <p className="text-xs text-muted-foreground">{l.cliente_email || "-"}</p>
                         </div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{l.tipo_credito}</TableCell>
-                      <TableCell className="whitespace-nowrap text-right">{fmt(l.monto_solicitado)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right font-semibold">{fmt(l.monto_solicitado)}</TableCell>
                       <TableCell className="whitespace-nowrap text-right">{l.tasa_interes.toFixed(2)}%</TableCell>
                       <TableCell className="whitespace-nowrap text-right">{l.plazo_meses}</TableCell>
-                      <TableCell className="whitespace-nowrap text-right">{fmt(l.cuota_referencial ?? 0)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right font-semibold text-primary dark:text-[#A78BFA]">{fmt(l.cuota_referencial ?? 0)}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         <span
-                          className={`rounded-full px-2 py-1 text-xs font-medium ${
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
                             l.estado === "APROBADO" || l.estado === "COMPLETADO"
-                              ? "bg-green-100 text-green-800"
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                               : l.estado === "RECHAZADO"
-                                ? "bg-red-100 text-red-800"
-                                : "bg-yellow-100 text-yellow-800"
+                                ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
                           }`}
                         >
                           {l.estado}
                         </span>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
                         {new Date(l.fecha_solicitud).toLocaleDateString(dateLocale)}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right">
@@ -903,6 +1242,7 @@ const Requests = () => {
                           <Button
                             size="sm"
                             variant="outline"
+                            className="rounded-full border-border"
                             onClick={() => {
                               setSelectedLoan(l);
                               setShowDetailsDialog(true);
@@ -914,7 +1254,7 @@ const Requests = () => {
                             <>
                               <Button
                                 size="sm"
-                                className="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700"
+                                className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
                                 onClick={() => {
                                   setSelectedLoan(l);
                                   setShowApprovalDialog(true);
@@ -925,6 +1265,7 @@ const Requests = () => {
                               <Button
                                 size="sm"
                                 variant="destructive"
+                                className="rounded-full"
                                 onClick={() => {
                                   setSelectedLoan(l);
                                   setShowRejectionDialog(true);
@@ -980,7 +1321,7 @@ const Requests = () => {
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" onClick={() => setShowApprovalDialog(false)}>Cancelar</Button>
               <Button
-                className="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700"
+                className="osmo-glow rounded-full bg-primary font-bold text-primary-foreground hover:bg-primary/90"
                 onClick={async () => {
                   if (!selectedLoan) return;
                   try {

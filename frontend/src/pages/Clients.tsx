@@ -257,9 +257,9 @@ const Clients = () => {
       subtitle="Ingreso, edicion, consulta y ficha completa de clientes"
     >
       <div className="grid gap-6 xl:grid-cols-3">
-        <Card className="border-gray-200 shadow-xl xl:col-span-1">
+        <Card className="osmo-card min-w-0 xl:col-span-1">
           <CardHeader className="flex flex-row items-center justify-between gap-2">
-            <CardTitle className="text-base text-gray-900 sm:text-lg">
+            <CardTitle className="text-base text-foreground sm:text-lg">
               {editingClientId ? "Editar perfil" : "Ingresar perfil"}
             </CardTitle>
             {editingClientId && (
@@ -388,7 +388,7 @@ const Clients = () => {
               <div className="sm:col-span-2 xl:col-span-1">
                 <Button
                   type="submit"
-                  className="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700"
+                  className="osmo-glow w-full rounded-full bg-primary font-bold text-primary-foreground hover:bg-primary/90"
                   disabled={saving}
                 >
                   {saving ? "Guardando..." : editingClientId ? "Actualizar perfil" : "Guardar perfil"}
@@ -398,10 +398,10 @@ const Clients = () => {
           </CardContent>
         </Card>
 
-        <div className="space-y-6 xl:col-span-2">
-          <Card className="border-gray-200 shadow-xl">
+        <div className="min-w-0 space-y-6 xl:col-span-2">
+          <Card className="osmo-card">
             <CardHeader>
-              <CardTitle className="text-base text-gray-900 sm:text-lg">Consultar perfiles</CardTitle>
+              <CardTitle className="text-base text-foreground sm:text-lg">Consultar perfiles</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="mb-4">
@@ -425,7 +425,7 @@ const Clients = () => {
                         className="cursor-pointer border-b border-gray-50 text-sm hover:bg-cyan-50/40"
                         onClick={() => loadClientProfile(client.id)}
                       >
-                        <td className="px-2 py-3 font-medium text-gray-900">
+                        <td className="px-2 py-3 font-medium text-foreground">
                           {client.full_name || `${client.nombres} ${client.apellidos === "." ? "" : client.apellidos}`.trim()}
                         </td>
                         <td className="whitespace-nowrap px-2 py-3 text-gray-700">{client.identificacion}</td>
@@ -449,9 +449,9 @@ const Clients = () => {
             </CardContent>
           </Card>
 
-          <Card className="border-gray-200 shadow-xl">
+          <Card className="osmo-card">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base text-gray-900 sm:text-lg">Ficha de cliente</CardTitle>
+              <CardTitle className="text-base text-foreground sm:text-lg">Ficha de cliente</CardTitle>
               {selectedClient && (
                 <Button
                   type="button"
@@ -472,25 +472,25 @@ const Clients = () => {
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
                       <p className="text-xs text-gray-500">Nombre</p>
-                      <p className="text-sm font-semibold text-gray-900">
+                      <p className="text-sm font-semibold text-foreground">
                         {selectedClient.full_name || `${selectedClient.nombres} ${selectedClient.apellidos === "." ? "" : selectedClient.apellidos}`.trim()}
                       </p>
                     </div>
                     <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
                       <p className="text-xs text-gray-500">Identificacion</p>
-                      <p className="text-sm font-semibold text-gray-900">{selectedClient.identificacion}</p>
+                      <p className="text-sm font-semibold text-foreground">{selectedClient.identificacion}</p>
                     </div>
                     <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
                       <p className="text-xs text-gray-500">Email</p>
-                      <p className="truncate text-sm font-semibold text-gray-900">{selectedClient.email || "-"}</p>
+                      <p className="truncate text-sm font-semibold text-foreground">{selectedClient.email || "-"}</p>
                     </div>
                     <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
                       <p className="text-xs text-gray-500">Telefono</p>
-                      <p className="text-sm font-semibold text-gray-900">{selectedClient.telefono || "-"}</p>
+                      <p className="text-sm font-semibold text-foreground">{selectedClient.telefono || "-"}</p>
                     </div>
                     <div className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3 sm:col-span-2">
                       <p className="text-xs text-gray-500">Actividad Economica</p>
-                      <p className="text-sm font-semibold text-gray-900">{selectedClient.ocupacion || "-"}</p>
+                      <p className="text-sm font-semibold text-foreground">{selectedClient.ocupacion || "-"}</p>
                     </div>
                   </div>
                   <div className="overflow-x-auto rounded-md border border-gray-200">
