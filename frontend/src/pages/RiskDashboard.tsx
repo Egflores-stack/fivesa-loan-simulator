@@ -63,7 +63,7 @@ const RiskDashboard = () => {
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {(riskData?.portfolioHealth || []).map((stat) => (
-              <Card key={stat.estado} className="border-gray-200 shadow-xl">
+              <Card key={stat.estado} className="osmo-card">
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                   <CardTitle className="text-sm font-medium">{stat.estado}</CardTitle>
                   {stat.estado === "Sana" ? (
@@ -81,7 +81,7 @@ const RiskDashboard = () => {
               </Card>
             ))}
             {(riskData?.portfolioHealth || []).length === 0 && (
-              <Card className="border-gray-200 shadow-xl sm:col-span-2 lg:col-span-3">
+              <Card className="osmo-card sm:col-span-2 lg:col-span-3">
                 <CardContent className="p-5 text-sm text-gray-500">
                   Sin cartera activa registrada para esta empresa.
                 </CardContent>
@@ -89,7 +89,7 @@ const RiskDashboard = () => {
             )}
           </div>
 
-          <Card className="border-gray-200 shadow-xl">
+          <Card className="osmo-card">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
                 <TrendingDown className="h-5 w-5 text-orange-500" />
@@ -106,7 +106,7 @@ const RiskDashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="border-gray-200 shadow-xl">
+          <Card className="osmo-card">
             <CardHeader>
               <CardTitle className="text-base sm:text-lg">Clientes con Mayor Riesgo (DPD)</CardTitle>
             </CardHeader>

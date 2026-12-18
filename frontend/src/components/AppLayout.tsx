@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
-  Banknote,
   Building2,
   Calculator,
   FilePlus2,
@@ -10,12 +9,16 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
+  Plus,
   ReceiptText,
   Settings,
   Shield,
+  Sun,
   Users,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useTheme } from "@/hooks/useTheme";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -37,15 +40,30 @@ const navItems = [
   { to: "/config", label: "Configuracion", icon: Settings },
 ];
 
+const mobileQuickTabs = [
+  { to: "/dashboard", label: "Inicio", icon: LayoutDashboard },
+  { to: "/simulator", label: "Simular", icon: Calculator },
+  { to: "/requests/new", label: "Solicitud", icon: FilePlus2 },
+  { to: "/requests", label: "Bandeja", icon: FileText, end: true },
+];
+
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+  `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition ${
     isActive
-      ? "bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md"
-      : "text-gray-600 hover:bg-cyan-50 hover:text-cyan-700"
+      ? "bg-primary/15 text-primary dark:text-[#A78BFA]"
+      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
   }`;
+
+const getInitials = (name?: string | null) => {
+  const parts = String(name || "CR").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "CR";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+};
 
 const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
   const { logout, user, company, companies, activeCompanyId, companyParameters, selectCompany } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const canAuthorize = user?.role === "Administrador" || user?.role === "Supervisor";
   const isSuperAdmin = Boolean(user?.is_super_admin);
@@ -81,31 +99,33 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-4 rounded-2xl border border-cyan-100 bg-gradient-to-r from-cyan-50 to-blue-50 p-4">
-        <div className="mb-2 inline-flex rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 p-2.5 shadow-md">
-          <Banknote className="h-5 w-5 text-white" />
+      {/* Brand */}
+      <div className="mb-6 flex items-center gap-3 px-1">
+        <div className="osmo-glow flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-base font-extrabold text-primary-foreground">
+          {(company?.nombre || "C").slice(0, 1).toUpperCase()}
         </div>
-        <p className="truncate text-lg font-bold text-gray-900">
-          <span className="bg-gradient-to-r from-cyan-600 to-blue-600 bg-clip-text text-transparent">
+        <div className="min-w-0">
+          <p className="truncate text-base font-extrabold tracking-tight text-foreground">
             {company?.nombre || "Credia"}
-          </span>
-        </p>
-        <p className="truncate text-xs text-gray-500">
-          {company?.razon_social || "Sistema de Simulacion Crediticia"}
-        </p>
+          </p>
+          <p className="truncate text-[11px] font-medium text-muted-foreground">
+            {company?.razon_social || "Core Crediticio"}
+          </p>
+        </div>
       </div>
 
-      {isSuperAdmin && companies.length > 0 ? (
-        <div className="mb-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-3 shadow-sm">
-          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-blue-700">
-            <Building2 className="h-3.5 w-3.5" />
+      {/* Empresa activa (Super Admin) */}
+      {isSuperAdmin && companies.length > 0 && (
+        <div className="mb-4 rounded-2xl border border-border bg-muted/40 p-3">
+          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <Building2 className="h-3.5 w-3.5 text-primary" />
             <span>Empresa activa</span>
           </div>
           <Select
             value={activeCompanyId ? String(activeCompanyId) : ""}
             onValueChange={handleCompanySwitch}
           >
-            <SelectTrigger className="h-9 bg-white text-xs">
+            <SelectTrigger className="h-9 rounded-xl border-border bg-card text-xs font-semibold">
               <SelectValue placeholder="Seleccionar empresa" />
             </SelectTrigger>
             <SelectContent>
@@ -117,47 +137,25 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
             </SelectContent>
           </Select>
         </div>
-      ) : company ? (
-        <div className="mb-4 rounded-2xl border border-blue-100 bg-blue-50/50 px-4 py-3 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
-            Empresa
-          </p>
-          <p className="mt-0.5 truncate text-sm font-semibold text-gray-900">
-            {company.nombre}
-          </p>
-        </div>
-      ) : null}
+      )}
 
-      <div className="mb-4 rounded-2xl border border-gray-200 bg-white p-3.5 shadow-sm">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-cyan-600">
-          Usuario Conectado
-        </p>
-        <p className="mt-1.5 truncate text-sm font-semibold text-gray-900">
-          {user?.full_name || user?.username || user?.email || "Sin usuario"}
-        </p>
-        <p className="mt-0.5 truncate text-xs text-gray-500">
-          Usuario: {user?.username || "-"}
-        </p>
-        <p className="mt-0.5 text-xs text-gray-500">
-          Rol: {user?.role || "-"}
-        </p>
-      </div>
-
+      {/* Tipo de cambio */}
       {exchangeRate > 0 && (
-        <div className="mb-4 rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-lime-50 p-3.5 shadow-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
-            Tipo de Cambio ({currencyCode})
-          </p>
-          <p className="mt-1.5 text-base font-bold text-gray-900">
+        <div className="mb-5 rounded-2xl border border-border bg-muted/40 p-3.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-medium text-muted-foreground">Tipo de cambio</span>
+            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary dark:text-[#A78BFA]">
+              {currencyCode}
+            </span>
+          </div>
+          <p className="mt-1 text-sm font-bold tabular-nums text-foreground">
             1 USD = {exchangeRate.toFixed(4)} {currencyCode}
-          </p>
-          <p className="mt-0.5 text-xs text-gray-600">
-            Configurado en tabla de parametros
           </p>
         </div>
       )}
 
-      <nav className="space-y-1.5">
+      {/* Navigation */}
+      <nav className="flex-1 space-y-1 overflow-y-auto pr-1">
         {visibleNavItems.map((item) => (
           <NavLink
             key={item.to}
@@ -172,15 +170,46 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-gray-200 pt-4">
-        <Button
-          variant="outline"
-          className="w-full border-gray-300 text-gray-700 hover:bg-gray-50"
-          onClick={handleLogout}
+      {/* Footer: Theme toggle + User + Logout */}
+      <div className="mt-4 space-y-3 border-t border-border pt-4">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="flex w-full items-center justify-between rounded-2xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs font-semibold text-foreground transition hover:bg-muted/80"
         >
-          <LogOut className="mr-2 h-4 w-4" />
-          Cerrar sesion
-        </Button>
+          <span className="flex items-center gap-2">
+            {theme === "dark" ? <Moon className="h-4 w-4 text-primary" /> : <Sun className="h-4 w-4 text-amber-500" />}
+            {theme === "dark" ? "Modo Osmo Dark" : "Modo Osmo Light"}
+          </span>
+          <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary dark:text-[#A78BFA]">
+            Cambiar
+          </span>
+        </button>
+
+        <div className="flex items-center gap-3 rounded-2xl border border-border bg-muted/40 p-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+            {getInitials(user?.full_name || user?.username)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-bold text-foreground">
+              {user?.full_name || user?.username || user?.email || "Usuario"}
+            </p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {user?.role || "-"} · {user?.username || "-"}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            onClick={handleLogout}
+            title="Cerrar sesion"
+            aria-label="Cerrar sesion"
+          >
+            <LogOut className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -188,7 +217,9 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
 
 const AppLayout = ({ title, subtitle, children }: AppLayoutProps) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { company } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleBack = () => {
@@ -200,59 +231,111 @@ const AppLayout = ({ title, subtitle, children }: AppLayoutProps) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50">
-      <div className="mx-auto flex min-h-screen max-w-[1440px] gap-4 p-3 sm:p-4 lg:gap-6 lg:p-6">
-        <aside className="hidden w-72 shrink-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-xl lg:block">
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto flex min-h-screen max-w-[1520px]">
+        {/* Desktop Sidebar */}
+        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-border bg-sidebar p-5 lg:block">
           <SidebarContent />
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col rounded-2xl border border-gray-200 bg-white shadow-xl">
-          <header className="border-b border-gray-100 bg-gradient-to-r from-gray-50 to-blue-50 px-4 py-4 sm:px-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-600">
-                  {company?.nombre || "Credia"}
-                </p>
-                <h1 className="truncate text-xl font-bold text-gray-900 sm:text-2xl lg:text-3xl">
-                  {title}
-                </h1>
-                {subtitle && <p className="mt-1 text-xs text-gray-600 sm:text-sm">{subtitle}</p>}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
+        {/* Main Column */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 border-b border-border bg-background/85 px-4 py-3.5 backdrop-blur-md sm:px-7">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
                 <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                   <SheetTrigger asChild>
-                    <Button variant="outline" size="icon" className="lg:hidden" aria-label="Abrir menu">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9 shrink-0 rounded-full border-border lg:hidden"
+                      aria-label="Abrir menu"
+                    >
                       <Menu className="h-4 w-4" />
                     </Button>
                   </SheetTrigger>
-                  <SheetContent side="left" className="w-[85vw] max-w-xs overflow-y-auto p-4">
+                  <SheetContent side="left" className="w-[85vw] max-w-xs overflow-y-auto border-border bg-sidebar p-5">
                     <SidebarContent onNavigate={() => setMobileMenuOpen(false)} />
                   </SheetContent>
                 </Sheet>
 
+                <div className="min-w-0">
+                  <p className="truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                    {company?.nombre || "Credia"}
+                  </p>
+                  <h1 className="truncate text-lg font-extrabold tracking-tight text-foreground sm:text-2xl">
+                    {title}
+                  </h1>
+                  {subtitle && (
+                    <p className="hidden truncate text-xs text-muted-foreground sm:block">{subtitle}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
                 <Button
+                  type="button"
                   variant="outline"
-                  size="sm"
-                  className="border-gray-300 text-gray-700 hover:bg-gray-50 sm:size-default"
-                  onClick={handleBack}
+                  size="icon"
+                  className="h-9 w-9 rounded-full border-border lg:hidden"
+                  onClick={toggleTheme}
+                  aria-label="Cambiar tema"
                 >
-                  <ArrowLeft className="h-4 w-4 sm:mr-2" />
-                  <span className="hidden sm:inline">Atras</span>
+                  {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
                 </Button>
 
                 <Button
-                  asChild
-                  variant="ghost"
-                  className="hidden text-cyan-700 hover:bg-cyan-50 hover:text-cyan-800 sm:inline-flex"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="hidden rounded-full border-border sm:inline-flex"
+                  onClick={handleBack}
                 >
-                  <Link to="/dashboard">Inicio</Link>
+                  <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+                  Atras
                 </Button>
+
+                {location.pathname !== "/requests/new" && (
+                  <Button
+                    asChild
+                    size="sm"
+                    className="osmo-glow rounded-full bg-primary px-4 font-bold text-primary-foreground hover:bg-primary/90"
+                  >
+                    <Link to="/requests/new">
+                      <Plus className="mr-1 h-4 w-4" />
+                      <span className="hidden sm:inline">Nueva Solicitud</span>
+                      <span className="sm:hidden">Nueva</span>
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
           </header>
 
-          <main className="flex-1 p-3 sm:p-5 lg:p-6">{children}</main>
+          <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-7 sm:py-6 lg:pb-8">
+            {children}
+          </main>
+
+          {/* Mobile Native Bottom Tab Bar */}
+          <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-2 py-1.5 backdrop-blur-md lg:hidden">
+            <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
+              {mobileQuickTabs.map((tab) => (
+                <NavLink
+                  key={tab.to}
+                  to={tab.to}
+                  end={Boolean(tab.end)}
+                  className={({ isActive }) =>
+                    `flex flex-col items-center gap-1 rounded-2xl py-1.5 text-[11px] font-semibold transition ${
+                      isActive ? "text-primary dark:text-[#A78BFA]" : "text-muted-foreground"
+                    }`
+                  }
+                >
+                  <tab.icon className="h-5 w-5" />
+                  <span className="truncate">{tab.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          </nav>
         </div>
       </div>
     </div>

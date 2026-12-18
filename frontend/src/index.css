@@ -8,113 +8,114 @@
 
 @layer base {
   :root {
-    /* Credia Color Scheme - Azul/Cian profesional */
-    --background: 210 20% 98%;
-    --foreground: 200 45% 20%;
+    /* Credia × Osmo Light */
+    --background: 228 24% 97%;
+    --foreground: 225 22% 8%;
 
     --card: 0 0% 100%;
-    --card-foreground: 200 45% 20%;
+    --card-foreground: 225 22% 8%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 200 45% 20%;
+    --popover-foreground: 225 22% 8%;
 
-    /* Primary: Credia Blue - #0284c7 */
-    --primary: 199 89% 48%;
+    /* Primary: Osmo Electric Violet #6C47FF */
+    --primary: 252 100% 64%;
     --primary-foreground: 0 0% 100%;
 
-    /* Secondary: Credia Cyan - #0ea5e9 */
-    --secondary: 198 93% 54%;
-    --secondary-foreground: 0 0% 100%;
+    /* Secondary */
+    --secondary: 228 24% 94%;
+    --secondary-foreground: 225 22% 14%;
 
-    --muted: 210 20% 94%;
-    --muted-foreground: 200 30% 45%;
+    --muted: 228 22% 94%;
+    --muted-foreground: 220 9% 46%;
 
-    /* Accent: Credia Teal - #0d9488 */
-    --accent: 173 80% 36%;
-    --accent-foreground: 0 0% 100%;
+    /* Accent */
+    --accent: 252 100% 96%;
+    --accent-foreground: 252 84% 52%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 200 30% 88%;
-    --input: 200 30% 88%;
-    --ring: 199 89% 48%;
+    --border: 229 22% 90%;
+    --input: 229 22% 90%;
+    --ring: 252 100% 64%;
 
-    --radius: 0.75rem;
+    --radius: 1rem;
 
     /* Custom CREDIA tokens */
-    --credia-blue: 199 89% 48%;        /* #0284c7 */
-    --credia-cyan: 198 93% 54%;       /* #0ea5e9 */
-    --credia-teal: 173 80% 36%;       /* #0d9488 */
-    --credia-blue-light: 199 89% 95%;
-    --credia-cyan-light: 198 93% 94%;
-    --credia-teal-light: 173 80% 95%;
+    --credia-blue: 252 100% 64%;
+    --credia-cyan: 256 100% 72%;
+    --credia-teal: 160 84% 39%;
+    --credia-blue-light: 252 100% 96%;
+    --credia-cyan-light: 256 100% 95%;
+    --credia-teal-light: 160 84% 94%;
 
-    /* Gradients Credia */
-    --gradient-primary: linear-gradient(135deg, hsl(199 89% 48%), hsl(198 93% 54%));
-    --gradient-hero: linear-gradient(135deg, hsl(199 89% 48%) 0%, hsl(173 80% 36%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(210 20% 98%) 100%);
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, #6C47FF, #8B6EFF);
+    --gradient-hero: radial-gradient(120% 120% at 10% 0%, #6C47FF 0%, #3B1FD6 65%, #1F126B 100%);
+    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(228 24% 98%) 100%);
 
     /* Shadows */
-    --shadow-sm: 0 1px 2px 0 hsl(199 89% 48% / 0.05);
-    --shadow-md: 0 4px 6px -1px hsl(199 89% 48% / 0.1), 0 2px 4px -2px hsl(199 89% 48% / 0.1);
-    --shadow-lg: 0 10px 15px -3px hsl(199 89% 48% / 0.1), 0 4px 6px -4px hsl(199 89% 48% / 0.1);
-    --shadow-xl: 0 20px 25px -5px hsl(199 89% 48% / 0.1), 0 8px 10px -6px hsl(199 89% 48% / 0.1);
-    --shadow-glow: 0 0 40px hsl(198 93% 54% / 0.2);
+    --shadow-sm: 0 1px 2px 0 rgba(15, 17, 23, 0.04);
+    --shadow-md: 0 8px 20px -6px rgba(15, 17, 23, 0.08);
+    --shadow-lg: 0 16px 30px -10px rgba(108, 71, 255, 0.14);
+    --shadow-xl: 0 20px 35px -12px rgba(108, 71, 255, 0.18);
+    --shadow-glow: 0 10px 30px -10px rgba(108, 71, 255, 0.45);
 
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 200 45% 26%;
-    --sidebar-primary: 200 45% 20%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 200 30% 95%;
-    --sidebar-accent-foreground: 200 45% 20%;
-    --sidebar-border: 200 30% 91%;
-    --sidebar-ring: 198 93% 54%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 225 22% 14%;
+    --sidebar-primary: 252 100% 64%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 252 100% 96%;
+    --sidebar-accent-foreground: 252 84% 52%;
+    --sidebar-border: 229 22% 91%;
+    --sidebar-ring: 252 100% 64%;
   }
 
   .dark {
-    --background: 200 50% 8%;
-    --foreground: 210 20% 98%;
+    /* Credia × Osmo Dark */
+    --background: 228 20% 5%;
+    --foreground: 210 40% 98%;
 
-    --card: 200 50% 12%;
-    --card-foreground: 210 20% 98%;
+    --card: 229 22% 10%;
+    --card-foreground: 210 40% 98%;
 
-    --popover: 200 50% 12%;
-    --popover-foreground: 210 20% 98%;
+    --popover: 229 22% 10%;
+    --popover-foreground: 210 40% 98%;
 
-    /* Dark mode - Credia colors */
-    --primary: 198 93% 60%;
-    --primary-foreground: 200 50% 8%;
+    --primary: 252 100% 64%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 199 89% 55%;
-    --secondary-foreground: 200 50% 8%;
+    --secondary: 228 22% 14%;
+    --secondary-foreground: 210 40% 98%;
 
-    --muted: 200 30% 18%;
-    --muted-foreground: 200 20% 65%;
+    --muted: 228 22% 14%;
+    --muted-foreground: 226 18% 62%;
 
-    --accent: 173 80% 45%;
-    --accent-foreground: 200 50% 8%;
+    --accent: 252 45% 18%;
+    --accent-foreground: 255 92% 76%;
 
-    --destructive: 0 62.8% 30.6%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 200 30% 20%;
-    --input: 200 30% 20%;
-    --ring: 198 93% 60%;
+    --border: 228 22% 18%;
+    --input: 228 22% 18%;
+    --ring: 252 100% 64%;
 
-    /* Dark mode Credia tokens */
-    --credia-blue-light: 199 89% 20%;
-    --credia-cyan-light: 198 93% 20%;
-    --credia-teal-light: 173 80% 20%;
+    --credia-blue-light: 252 45% 18%;
+    --credia-cyan-light: 256 45% 20%;
+    --credia-teal-light: 160 50% 16%;
 
-    --sidebar-background: 200 45% 10%;
-    --sidebar-foreground: 200 30% 95%;
-    --sidebar-primary: 198 93% 60%;
-    --sidebar-primary-foreground: 200 50% 8%;
-    --sidebar-accent: 200 30% 15%;
-    --sidebar-accent-foreground: 200 30% 95%;
-    --sidebar-border: 200 30% 20%;
-    --sidebar-ring: 198 93% 60%;
+    --gradient-hero: radial-gradient(120% 120% at 10% 0%, #3B2299 0%, #17142B 55%, #11131C 100%);
+
+    --sidebar-background: 225 22% 7%;
+    --sidebar-foreground: 210 40% 96%;
+    --sidebar-primary: 252 100% 64%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 252 45% 18%;
+    --sidebar-accent-foreground: 255 92% 76%;
+    --sidebar-border: 228 22% 18%;
+    --sidebar-ring: 252 100% 64%;
   }
 }
 
@@ -248,6 +249,23 @@
   to {
     box-shadow: 0 0 30px hsl(var(--credia-cyan) / 0.5);
   }
+}
+
+.osmo-hero {
+  background: var(--gradient-hero);
+  color: #ffffff;
+}
+
+.osmo-glow {
+  box-shadow: var(--shadow-glow);
+}
+
+.osmo-card {
+  @apply rounded-3xl border border-border bg-card text-card-foreground shadow-sm;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Utilidades específicas para componentes Credia */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FileText, TrendingUp, Users, Wallet } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Calculator, FilePlus2, FileText, RefreshCw, TrendingUp, Users, Wallet } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getDashboardStats } from "@/lib/dashboardApi";
 import { formatCompanyCurrency } from "@/lib/companyApi";
@@ -7,7 +8,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import AppLayout from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type StatsCard = {
   title: string;
@@ -45,9 +45,20 @@ const iconMap = {
 } as const;
 
 const statusClass = (status: string) => {
-  if (status === "APROBADO" || status === "COMPLETADO") return "bg-emerald-100 text-emerald-700";
-  if (status === "RECHAZADO") return "bg-red-100 text-red-700";
-  return "bg-amber-100 text-amber-700";
+  if (status === "APROBADO" || status === "COMPLETADO") {
+    return "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400";
+  }
+  if (status === "RECHAZADO") {
+    return "bg-rose-500/15 text-rose-600 dark:text-rose-400";
+  }
+  return "bg-amber-500/15 text-amber-600 dark:text-amber-400";
+};
+
+const getInitials = (name: string) => {
+  const parts = String(name || "CL").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "CL";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 };
 
 const Dashboard = () => {
@@ -78,111 +89,164 @@ const Dashboard = () => {
   const cards = useMemo(() => data.statsCards ?? [], [data.statsCards]);
   const monthlyData = useMemo(() => data.loanRequestsData ?? [], [data.loanRequestsData]);
   const recent = useMemo(() => data.recentRequests ?? [], [data.recentRequests]);
+  const primaryCard = cards.find((c) => c.icon === "DollarSign") || cards[0];
 
   return (
     <AppLayout
-      title="Dashboard"
-      subtitle={`Resumen de cartera, solicitudes y actividad comercial${company ? ` — ${company.nombre}` : ""}`}
+      title="Inicio"
+      subtitle={`Resumen de cartera y actividad comercial${company ? ` — ${company.nombre}` : ""}`}
     >
       <div className="space-y-6">
-        <div className="flex justify-end">
-          <Button
-            variant="outline"
-            className="border-cyan-300 text-cyan-700 hover:bg-cyan-50"
-            onClick={loadData}
-            disabled={loading}
-          >
-            {loading ? "Actualizando..." : "Actualizar"}
-          </Button>
+        {/* Hero Wallet Card estilo Osmo */}
+        <div className="osmo-hero rounded-3xl p-6 shadow-xl sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-white/75">
+                {primaryCard?.title || "Resumen de cartera"}
+              </p>
+              <p className="mt-1.5 truncate text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+                {loading ? "Cargando..." : primaryCard?.value || "—"}
+              </p>
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="rounded-full bg-white/15 text-white hover:bg-white/25"
+              onClick={loadData}
+              disabled={loading}
+            >
+              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              {loading ? "Actualizando..." : "Actualizar"}
+            </Button>
+          </div>
+
+          {/* Acciones rápidas estilo Osmo */}
+          <div className="mt-6 grid grid-cols-2 gap-2.5 sm:max-w-lg sm:grid-cols-4">
+            <Link
+              to="/simulator"
+              className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-xs font-bold text-white transition hover:bg-white/20"
+            >
+              <Calculator className="h-5 w-5" />
+              <span>Simular</span>
+            </Link>
+            <Link
+              to="/requests/new"
+              className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-xs font-bold text-white transition hover:bg-white/20"
+            >
+              <FilePlus2 className="h-5 w-5" />
+              <span>Solicitar</span>
+            </Link>
+            <Link
+              to="/requests"
+              className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-xs font-bold text-white transition hover:bg-white/20"
+            >
+              <FileText className="h-5 w-5" />
+              <span>Bandeja</span>
+            </Link>
+            <Link
+              to="/clients"
+              className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-xs font-bold text-white transition hover:bg-white/20"
+            >
+              <Users className="h-5 w-5" />
+              <span>Clientes</span>
+            </Link>
+          </div>
         </div>
 
+        {/* KPIs */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map((card, idx) => {
             const Icon = iconMap[card.icon as keyof typeof iconMap] ?? FileText;
             return (
-              <Card key={`${card.title}-${idx}`} className="border-gray-200 shadow-xl">
-                <CardContent className="p-5">
-                  <div className="mb-3 inline-flex rounded-xl bg-gradient-to-r from-cyan-100 to-blue-100 p-2.5">
-                    <Icon className="h-5 w-5 text-cyan-700" />
-                  </div>
-                  <p className="text-sm text-gray-500">{card.title}</p>
-                  <p className="mt-1 truncate text-2xl font-bold text-gray-900">{card.value}</p>
-                </CardContent>
-              </Card>
+              <div key={`${card.title}-${idx}`} className="osmo-card p-5">
+                <div className="mb-3 inline-flex rounded-2xl bg-primary/15 p-2.5 text-primary dark:text-[#A78BFA]">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <p className="text-xs font-semibold text-muted-foreground">{card.title}</p>
+                <p className="mt-1 truncate text-2xl font-extrabold tabular-nums text-foreground">
+                  {card.value}
+                </p>
+              </div>
             );
           })}
         </div>
 
+        {/* Gráfica de últimos 6 meses */}
         {monthlyData.length > 0 && (
-          <Card className="border-gray-200 shadow-xl">
-            <CardHeader>
-              <CardTitle className="text-base text-gray-900 sm:text-lg">
-                Solicitudes de los ultimos 6 meses
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="h-64 w-full sm:h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={monthlyData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                    <Tooltip />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="aprobados" name="Aprobados" fill="#10b981" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="pendientes" name="Pendientes" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="rechazados" name="Rechazados" fill="#ef4444" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="osmo-card p-5 sm:p-6">
+            <h3 className="mb-4 text-base font-bold text-foreground">Solicitudes de los ultimos 6 meses</h3>
+            <div className="h-64 w-full sm:h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--card))",
+                      borderColor: "hsl(var(--border))",
+                      borderRadius: "1rem",
+                      color: "hsl(var(--foreground))",
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar dataKey="aprobados" name="Aprobados" fill="#10b981" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="pendientes" name="Pendientes" fill="#6C47FF" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="rechazados" name="Rechazados" fill="#f43f5e" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
         )}
 
-        <Card className="border-gray-200 shadow-xl">
-          <CardHeader>
-            <CardTitle className="text-base text-gray-900 sm:text-lg">Solicitudes recientes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px]">
-                <thead>
-                  <tr className="border-b border-gray-100 text-left text-xs uppercase tracking-wider text-gray-500">
-                    <th className="px-2 py-3">Cliente</th>
-                    <th className="px-2 py-3 text-right">Monto</th>
-                    <th className="px-2 py-3">Plazo</th>
-                    <th className="px-2 py-3">Fecha</th>
-                    <th className="px-2 py-3">Estado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recent.map((item) => (
-                    <tr key={item.id} className="border-b border-gray-50 text-sm">
-                      <td className="px-2 py-3 font-medium text-gray-900">{item.cliente}</td>
-                      <td className="whitespace-nowrap px-2 py-3 text-right text-gray-700">
-                        {formatCompanyCurrency(item.monto, company)}
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-3 text-gray-700">{item.plazo}</td>
-                      <td className="whitespace-nowrap px-2 py-3 text-gray-700">{item.fecha}</td>
-                      <td className="px-2 py-3">
-                        <span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${statusClass(item.estado)}`}>
-                          {item.estado}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                  {!loading && recent.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="px-2 py-6 text-center text-sm text-gray-500">
-                        Sin solicitudes recientes.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+        {/* Solicitudes recientes estilo movimientos Osmo */}
+        <div className="osmo-card p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h3 className="text-base font-bold text-foreground">Solicitudes recientes</h3>
+            <Link to="/requests" className="text-xs font-bold text-primary hover:underline dark:text-[#A78BFA]">
+              Ver todas →
+            </Link>
+          </div>
+
+          {!loading && recent.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Sin solicitudes recientes.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {recent.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-muted/40 p-3.5 transition hover:bg-muted/70"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-extrabold text-primary dark:text-[#A78BFA]">
+                      {getInitials(item.cliente)}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-foreground">{item.cliente}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {item.plazo} · {item.fecha}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-extrabold tabular-nums text-foreground">
+                      {formatCompanyCurrency(item.monto, company)}
+                    </p>
+                    <span
+                      className={`mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${statusClass(
+                        item.estado,
+                      )}`}
+                    >
+                      {item.estado}
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </div>
       </div>
     </AppLayout>
   );

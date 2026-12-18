@@ -515,7 +515,7 @@ const Config = () => {
       subtitle={`Parametrizacion multiempresa, catalogos, usuarios y seguridad${company ? ` — ${company.nombre}` : ""}`}
     >
       <div className="space-y-6">
-        <Card className="border-gray-200 shadow-xl">
+        <Card className="osmo-card">
           <CardHeader>
             <CardTitle className="text-base sm:text-lg">Seguridad de acceso</CardTitle>
             <CardDescription>
@@ -564,7 +564,7 @@ const Config = () => {
         </Card>
 
         {!isSuperAdmin ? (
-          <Card className="border-gray-200 shadow-xl">
+          <Card className="osmo-card">
             <CardHeader>
               <CardTitle className="text-base sm:text-lg">Parametrizacion avanzada</CardTitle>
               <CardDescription>
@@ -574,7 +574,7 @@ const Config = () => {
           </Card>
         ) : (
           <Tabs defaultValue="parameters" className="space-y-4">
-            <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
+            <TabsList className="flex h-auto w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-2xl bg-muted/60 p-1">
               <TabsTrigger value="parameters">Parametros ({company?.codigo || "Empresa"})</TabsTrigger>
               <TabsTrigger value="companies">Empresas</TabsTrigger>
               <TabsTrigger value="catalogs">Catalogos</TabsTrigger>
@@ -582,7 +582,7 @@ const Config = () => {
             </TabsList>
 
             <TabsContent value="parameters">
-              <Card className="border-gray-200 shadow-xl">
+              <Card className="osmo-card">
                 <CardHeader>
                   <CardTitle className="text-base sm:text-lg">
                     Parametros financieros, mora y simulador — {company?.nombre}
@@ -660,7 +660,7 @@ const Config = () => {
             </TabsContent>
 
             <TabsContent value="companies">
-              <Card className="border-gray-200 shadow-xl">
+              <Card className="osmo-card">
                 <CardHeader>
                   <CardTitle className="text-base sm:text-lg">
                     {editingCompany ? `Editar empresa: ${editingCompany.nombre}` : "Gestion de Empresas"}
@@ -813,7 +813,7 @@ const Config = () => {
             </TabsContent>
 
             <TabsContent value="catalogs">
-              <Card className="border-gray-200 shadow-xl">
+              <Card className="osmo-card">
                 <CardHeader>
                   <CardTitle className="text-base sm:text-lg">Catalogos de {company?.nombre}</CardTitle>
                   <CardDescription>
@@ -890,7 +890,7 @@ const Config = () => {
             </TabsContent>
 
             <TabsContent value="users">
-              <Card className="border-gray-200 shadow-xl">
+              <Card className="osmo-card">
                 <CardHeader>
                   <CardTitle className="text-base sm:text-lg">Parametrizacion de usuarios</CardTitle>
                   <CardDescription>

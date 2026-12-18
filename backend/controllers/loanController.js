@@ -394,7 +394,8 @@ const resolveOrCreateClientId = async (dbClient, userId, empresaId, body = {}) =
   const identificacion = incomingClient.identificacion ?? incomingClient.dpi ?? null;
   const nombres = incomingClient.nombres ?? incomingClient.first_name ?? null;
   const apellidos = incomingClient.apellidos ?? incomingClient.last_name ?? '';
-  const email = incomingClient.email ?? null;
+  const rawEmail = incomingClient.email ?? null;
+  const email = rawEmail && String(rawEmail).trim() ? String(rawEmail).trim() : null;
 
   if (!identificacion || !nombres) {
     return null;
@@ -469,9 +470,12 @@ export const calculateLoan = async (req, res) => {
     const termMonths = parseInt(req.body.termMonths ?? req.body.plazo_meses, 10);
     const annualRatePct = parseNumber(req.body.annualRate ?? req.body.tasa_interes, 0);
     const frequency = normalizeFrequency(req.body.frecuencia ?? req.body.frequency);
-    const firstDueDate = req.body.firstDueDate
+    const parsedFirstDueDate = req.body.firstDueDate
       ? new Date(req.body.firstDueDate)
       : addMonths(new Date(), 1);
+    const firstDueDate = Number.isNaN(parsedFirstDueDate.getTime())
+      ? addMonths(new Date(), 1)
+      : parsedFirstDueDate;
 
     if (principal <= 0 || !Number.isInteger(termMonths) || termMonths <= 0 || annualRatePct < 0) {
       return res.status(400).json({
@@ -547,9 +551,12 @@ export const createLoan = async (req, res) => {
     const tipoCredito = req.body.tipo_credito ?? req.body.loanType ?? 'PERSONAL';
     const destino = req.body.destino ?? req.body.purpose ?? null;
     const observacionesEntrada = req.body.observaciones ?? null;
-    const firstDueDate = req.body.firstDueDate
+    const parsedFirstDueDate = req.body.firstDueDate
       ? new Date(req.body.firstDueDate)
       : addMonths(new Date(), 1);
+    const firstDueDate = Number.isNaN(parsedFirstDueDate.getTime())
+      ? addMonths(new Date(), 1)
+      : parsedFirstDueDate;
 
     if (montoSolicitado <= 0 || tasaInteres < 0 || !Number.isInteger(plazoMeses) || plazoMeses <= 0) {
       await dbClient.query('ROLLBACK');

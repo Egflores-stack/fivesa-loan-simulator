@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowRight, Download, Minus, Plus, Printer, RefreshCw } from "lucide-react";
 import AppLayout from "@/components/AppLayout";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/hooks/useAuth";
@@ -29,6 +28,7 @@ interface SimulationResponse {
   calculation: {
     cuotaReferencial: number;
     totalComision: number;
+    totalCuotas?: number;
   };
   rates: {
     seguroVidaPct: number;
@@ -56,6 +56,9 @@ const oneMonthFromNow = () => {
   d.setMonth(d.getMonth() + 1);
   return `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, "0")}-${`${d.getDate()}`.padStart(2, "0")}`;
 };
+
+const AMOUNT_PRESETS = [10000, 25000, 50000, 100000, 200000];
+const TERM_PRESETS = [6, 12, 18, 24, 36, 48];
 
 const Simulator = () => {
   const navigate = useNavigate();
@@ -93,8 +96,9 @@ const Simulator = () => {
   const [firstDueDate, setFirstDueDate] = useState(oneMonthFromNow());
   const [simulation, setSimulation] = useState<SimulationResponse | null>(null);
   const [loadingSimulation, setLoadingSimulation] = useState(false);
+  const [simulationError, setSimulationError] = useState("");
+  const [retryCounter, setRetryCounter] = useState(0);
 
-  // Sincronizar defaults desde BD cuando cambia la empresa o sus parametros
   useEffect(() => {
     setAmount(companyParameters.montoDefault);
     setTermMonths(companyParameters.plazoDefault);
@@ -110,29 +114,70 @@ const Simulator = () => {
 
   const fmt = (value: number) => formatCompanyCurrency(value, company);
   const dateLocale = company?.moneda_locale || "es-NI";
+  const currencyCode = company?.moneda_codigo || "NIO";
+  const stepValue = Math.max(1000, companyParameters.montoStep || 5000);
 
   useEffect(() => {
+    let cancelled = false;
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setSimulation(null);
+      setLoadingSimulation(false);
+      setSimulationError("El monto debe ser mayor a 0 para calcular la simulacion.");
+      return;
+    }
+
+    if (!Number.isInteger(termMonths) || termMonths <= 0) {
+      setSimulation(null);
+      setLoadingSimulation(false);
+      setSimulationError("El plazo debe ser mayor a 0 meses.");
+      return;
+    }
+
+    const parsedDate = firstDueDate ? new Date(firstDueDate) : null;
+    if (!firstDueDate || !parsedDate || Number.isNaN(parsedDate.getTime())) {
+      setSimulation(null);
+      setLoadingSimulation(false);
+      setSimulationError("Ingresa una fecha valida de primer vencimiento.");
+      return;
+    }
+
     const t = setTimeout(async () => {
       try {
         setLoadingSimulation(true);
-        setSimulation(
-          await calculateLoan({
-            monto_solicitado: amount,
-            plazo_meses: termMonths,
-            frecuencia: frequency,
-            tasa_interes: annualRate,
-            comisionPct,
-            firstDueDate,
-          }),
-        );
-      } catch {
-        setSimulation(null);
+        setSimulationError("");
+        const result = await calculateLoan({
+          monto_solicitado: amount,
+          plazo_meses: termMonths,
+          frecuencia: frequency,
+          tasa_interes: annualRate,
+          comisionPct,
+          firstDueDate,
+        });
+        if (!cancelled) {
+          setSimulation(result);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setSimulation(null);
+          setSimulationError(
+            error instanceof Error && error.message
+              ? error.message
+              : "No se pudo calcular la simulacion. Verifica los datos o intenta nuevamente.",
+          );
+        }
       } finally {
-        setLoadingSimulation(false);
+        if (!cancelled) {
+          setLoadingSimulation(false);
+        }
       }
     }, 300);
-    return () => clearTimeout(t);
-  }, [amount, termMonths, frequency, annualRate, commissionPct, firstDueDate, activeCompanyId]);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [amount, termMonths, frequency, annualRate, commissionPct, firstDueDate, activeCompanyId, retryCounter]);
 
   const launchApplication = () => {
     if (!simulation) {
@@ -163,6 +208,12 @@ const Simulator = () => {
 
   const firstInstallment = simulation?.amortization?.[0];
   const amortizationRows = simulation?.amortization || [];
+  const totalProjected = useMemo(
+    () =>
+      simulation?.calculation?.totalCuotas ??
+      amortizationRows.reduce((sum, row) => sum + Number(row.cuotaTotal || 0), 0),
+    [simulation, amortizationRows],
+  );
 
   const downloadAmortizationCsv = () => {
     if (amortizationRows.length === 0) return;
@@ -276,224 +327,418 @@ const Simulator = () => {
   return (
     <AppLayout
       title="Simulador de Credito"
-      subtitle="Calculo independiente con sistema frances, seguros y parametros configurados en BD"
+      subtitle="Calculo instantaneo con sistema frances, seguros y parametros configurados"
     >
-      <div className="grid gap-6 xl:grid-cols-3">
-        <Card className="border-gray-200 shadow-xl xl:col-span-1">
-          <CardHeader>
-            <CardTitle className="text-base sm:text-lg">Parametros de simulacion</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <Label>Monto</Label>
-                <span className="text-sm font-semibold text-gray-700">{fmt(amount)}</span>
-              </div>
-              <Slider
-                value={[amount]}
-                onValueChange={([v]) => setAmount(v)}
-                min={companyParameters.montoMin}
-                max={companyParameters.montoMax}
-                step={companyParameters.montoStep}
-              />
-              <Input
-                type="number"
-                min={companyParameters.montoMin}
-                max={companyParameters.montoMax}
-                step={companyParameters.montoStep}
-                value={amount}
-                onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))}
-              />
+      <div className="grid gap-6 xl:grid-cols-12">
+        {/* Columna Izquierda: Entrada estilo Osmo Wallet (Sin Sliders) */}
+        <div className="min-w-0 space-y-5 xl:col-span-5">
+          {/* Tarjeta principal de Monto */}
+          <div className="osmo-card p-5 sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-muted-foreground">Monto a financiar</span>
+              <span className="rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-bold text-primary dark:text-[#A78BFA]">
+                {currencyCode}
+              </span>
             </div>
 
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <Label>Plazo (meses)</Label>
-                <span className="text-sm font-semibold text-gray-700">{termMonths}</span>
+            <div className="flex items-center justify-between gap-2 py-1">
+              <button
+                type="button"
+                onClick={() => setAmount((prev) => Math.max(0, prev - stepValue))}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-muted/50 text-foreground transition hover:bg-muted"
+                aria-label="Disminuir monto"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+
+              <div className="flex min-w-0 flex-1 items-baseline justify-center gap-1.5">
+                <Input
+                  type="number"
+                  min={0}
+                  step={stepValue}
+                  value={amount}
+                  onChange={(e) => setAmount(Math.max(0, Number(e.target.value) || 0))}
+                  className="h-auto border-0 bg-transparent p-0 text-center text-3xl font-extrabold tracking-tight tabular-nums shadow-none focus-visible:ring-0 sm:text-4xl"
+                />
               </div>
-              <Slider
-                value={[termMonths]}
-                onValueChange={([v]) => setTermMonths(v)}
-                min={companyParameters.plazoMin}
-                max={companyParameters.plazoMax}
-                step={1}
-              />
+
+              <button
+                type="button"
+                onClick={() => setAmount((prev) => prev + stepValue)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-muted/50 text-foreground transition hover:bg-muted"
+                aria-label="Aumentar monto"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
             </div>
 
-            <div className="space-y-2">
-              <Label>Frecuencia de pago</Label>
-              <Select value={frequency} onValueChange={(v) => setFrequency(v as "SEMANAL" | "QUINCENAL" | "MENSUAL")}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {frequencyOptions.map((item) => (
-                    <SelectItem key={item.codigo} value={item.codigo}>
+            <p className="mt-1 text-center text-xs font-medium text-muted-foreground tabular-nums">
+              {fmt(amount)}
+            </p>
+
+            <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+              {AMOUNT_PRESETS.map((preset) => {
+                const active = amount === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setAmount(preset)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-bold tabular-nums transition ${
+                      active
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {preset / 1000}k
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Tarjeta de Plazo, Frecuencia y Parámetros */}
+          <div className="osmo-card space-y-5 p-5 sm:p-6">
+            {/* Plazo */}
+            <div>
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted-foreground">Plazo del credito</span>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={companyParameters.plazoMax || 120}
+                    value={termMonths}
+                    onChange={(e) => setTermMonths(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                    className="h-8 w-16 rounded-xl border-border bg-muted/40 text-center text-xs font-bold tabular-nums"
+                  />
+                  <span className="text-xs font-medium text-muted-foreground">meses</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-6 gap-1.5">
+                {TERM_PRESETS.map((m) => {
+                  const active = termMonths === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setTermMonths(m)}
+                      className={`rounded-2xl py-2 text-xs font-bold tabular-nums transition ${
+                        active
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      {m}m
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Frecuencia segmentada */}
+            <div>
+              <span className="mb-2.5 block text-xs font-semibold text-muted-foreground">Frecuencia de pago</span>
+              <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-muted/60 p-1">
+                {frequencyOptions.map((item) => {
+                  const active = frequency === item.codigo;
+                  return (
+                    <button
+                      key={item.codigo}
+                      type="button"
+                      onClick={() => setFrequency(item.codigo as "SEMANAL" | "QUINCENAL" | "MENSUAL")}
+                      className={`rounded-xl py-2 text-xs font-bold transition ${
+                        active
+                          ? "bg-card text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
                       {item.nombre}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-              <div className="space-y-2">
-                <Label>Tasa por periodo (%)</Label>
-                <Input type="number" step="0.01" min="0" value={annualRate} onChange={(e) => setAnnualRate(Math.max(0, Number(e.target.value) || 0))} />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Comision por Desembolso (%)</Label>
-                <Input type="number" step="0.01" min="0" value={commissionPct} onChange={(e) => setCommissionPct(Math.max(0, Number(e.target.value) || 0))} />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label>Primer vencimiento</Label>
-              <Input type="date" value={firstDueDate} onChange={(e) => setFirstDueDate(e.target.value)} />
+            {/* Grid de campos secundarios */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-border bg-muted/30 p-3">
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                  Tasa por periodo (%)
+                </label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={annualRate}
+                  onChange={(e) => setAnnualRate(Math.max(0, Number(e.target.value) || 0))}
+                  className="h-8 border-0 bg-transparent p-0 text-base font-bold tabular-nums shadow-none focus-visible:ring-0"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-muted/30 p-3">
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                  Comision desembolso (%)
+                </label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={commissionPct}
+                  onChange={(e) => setCommissionPct(Math.max(0, Number(e.target.value) || 0))}
+                  className="h-8 border-0 bg-transparent p-0 text-base font-bold tabular-nums shadow-none focus-visible:ring-0"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-muted/30 p-3">
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                  Primer vencimiento
+                </label>
+                <Input
+                  type="date"
+                  value={firstDueDate}
+                  onChange={(e) => setFirstDueDate(e.target.value)}
+                  className="h-8 border-0 bg-transparent p-0 text-xs font-bold shadow-none focus-visible:ring-0"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-border bg-muted/30 p-3">
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                  Tipo de credito
+                </label>
+                <Select value={loanType} onValueChange={setLoanType}>
+                  <SelectTrigger className="h-8 border-0 bg-transparent p-0 text-sm font-bold shadow-none focus:ring-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {loanTypeOptions.map((item) => (
+                      <SelectItem key={item.codigo} value={item.codigo}>
+                        {item.nombre}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-muted/30 p-3 sm:col-span-2">
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                  Destino del credito
+                </label>
+                <Input
+                  value={destino}
+                  onChange={(e) => setDestino(e.target.value)}
+                  placeholder="Opcional (ej. Capital de trabajo)"
+                  className="h-8 border-0 bg-transparent p-0 text-sm font-medium shadow-none focus-visible:ring-0"
+                />
+              </div>
             </div>
 
-            <div className="space-y-2">
-              <Label>Tipo de credito</Label>
-              <Select value={loanType} onValueChange={setLoanType}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {loanTypeOptions.map((item) => (
-                    <SelectItem key={item.codigo} value={item.codigo}>
-                      {item.nombre}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            {simulationError && (
+              <Alert variant="destructive" className="rounded-2xl">
+                <AlertDescription className="flex flex-col gap-2 text-xs sm:flex-row sm:items-center sm:justify-between">
+                  <span>{simulationError}</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 rounded-full"
+                    onClick={() => setRetryCounter((c) => c + 1)}
+                  >
+                    <RefreshCw className="mr-1 h-3 w-3" />
+                    Reintentar
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
+        </div>
+
+        {/* Columna Derecha: Hero Cuota + Plan de Pagos (con min-w-0!) */}
+        <div className="min-w-0 space-y-5 xl:col-span-7">
+          {/* Hero Summary Card estilo Osmo */}
+          <div className="osmo-hero rounded-3xl p-6 shadow-xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/80">
+              <span>Cuota referencial ({frequency})</span>
+              <span className="rounded-full bg-white/15 px-3 py-1 font-bold">
+                {amortizationRows.length} cuotas
+              </span>
             </div>
 
-            <div className="space-y-2">
-              <Label>Destino</Label>
-              <Input value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Opcional" />
-            </div>
+            <p className="mt-2 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+              {loadingSimulation
+                ? "Calculando..."
+                : simulation?.calculation
+                  ? fmt(simulation.calculation.cuotaReferencial)
+                  : "—"}
+            </p>
+
+            {firstInstallment && simulation?.calculation && (
+              <div className="mt-5 space-y-2 rounded-2xl bg-black/20 p-4 text-xs backdrop-blur-sm">
+                <div className="flex justify-between">
+                  <span className="text-white/75">Capital (1ra cuota)</span>
+                  <strong className="tabular-nums">{fmt(firstInstallment.capital)}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/75">Interes (1ra cuota)</span>
+                  <strong className="tabular-nums">{fmt(firstInstallment.interes)}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/75">Seguro vida ({simulation.rates.seguroVidaPct}%)</span>
+                  <strong className="tabular-nums">{fmt(firstInstallment.seguroVida)}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/75">Seguro danos ({simulation.rates.seguroDanosPct}%)</span>
+                  <strong className="tabular-nums">{fmt(firstInstallment.seguroDanos)}</strong>
+                </div>
+                <div className="flex justify-between border-t border-white/15 pt-2">
+                  <span className="text-white/75">Comision desembolso ({simulation.rates.comisionPct}%)</span>
+                  <strong className="tabular-nums text-emerald-300">
+                    {fmt(simulation.calculation.totalComision)}
+                  </strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/75">Total proyectado</span>
+                  <strong className="tabular-nums">{fmt(totalProjected)}</strong>
+                </div>
+              </div>
+            )}
 
             <Button
-              className="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-700 hover:to-blue-700"
+              type="button"
               disabled={!simulation || loadingSimulation}
               onClick={launchApplication}
+              className="mt-5 h-12 w-full rounded-full bg-white text-sm font-extrabold text-[#11131C] shadow-lg transition hover:bg-white/95 disabled:opacity-50"
             >
-              Iniciar Solicitud con estos datos
-            </Button>
-          </CardContent>
-        </Card>
-
-        <div className="space-y-6 xl:col-span-2">
-          <Card className="border-gray-200 shadow-xl">
-            <CardHeader>
-              <CardTitle className="text-base sm:text-lg">Cuota real (Sistema Frances + Seguros)</CardTitle>
-            </CardHeader>
-            <CardContent>
               {loadingSimulation ? (
-                <p className="text-sm text-gray-500">Calculando...</p>
-              ) : !firstInstallment ? (
-                <p className="text-sm text-gray-500">Sin datos para mostrar.</p>
+                "Calculando..."
               ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {[
-                    ["Capital", firstInstallment.capital],
-                    ["Interes", firstInstallment.interes],
-                    ["Seguro Vida", firstInstallment.seguroVida],
-                    ["Seguro Danos", firstInstallment.seguroDanos],
-                  ].map(([k, v]) => (
-                    <div key={k as string} className="rounded-xl border border-gray-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-3">
-                      <p className="text-xs text-gray-500">{k}</p>
-                      <p className="truncate text-lg font-bold text-gray-900">{fmt(v as number)}</p>
+                <>
+                  <span>Iniciar Solicitud con estos datos</span>
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </>
+              )}
+            </Button>
+          </div>
+
+          {/* Plan de amortización proyectada */}
+          <div className="osmo-card p-5 sm:p-6">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-base font-bold text-foreground">Plan de amortizacion proyectada</h3>
+                <p className="text-xs text-muted-foreground">
+                  {amortizationRows.length > 0
+                    ? `${amortizationRows.length} cuotas calculadas`
+                    : "Ajusta los parametros para ver el calendario de pagos"}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full border-border"
+                  onClick={printAmortization}
+                  disabled={amortizationRows.length === 0}
+                >
+                  <Printer className="mr-1.5 h-3.5 w-3.5" />
+                  Imprimir
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full border-border"
+                  onClick={downloadAmortizationCsv}
+                  disabled={amortizationRows.length === 0}
+                >
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  CSV
+                </Button>
+              </div>
+            </div>
+
+            {amortizationRows.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Sin cuotas proyectadas para mostrar.
+              </p>
+            ) : (
+              <>
+                {/* Vista Móvil: Tarjetas limpias tipo movimientos Osmo */}
+                <div className="space-y-2.5 sm:hidden">
+                  {amortizationRows.map((r) => (
+                    <div
+                      key={r.numeroCuota}
+                      className="flex items-center justify-between gap-3 rounded-2xl bg-muted/40 p-3.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-extrabold text-primary dark:text-[#A78BFA]">
+                          #{r.numeroCuota}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-foreground">
+                            {new Date(r.fechaVencimiento).toLocaleDateString(dateLocale)}
+                          </p>
+                          <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                            Cap {fmt(r.capital)} · Int {fmt(r.interes)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-xs font-extrabold tabular-nums text-foreground">
+                          {fmt(r.cuotaTotal)}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground tabular-nums">
+                          Saldo {fmt(r.saldoCapital)}
+                        </p>
+                      </div>
                     </div>
                   ))}
                 </div>
-              )}
 
-              {simulation?.calculation && (
-                <div className="mt-4 space-y-1 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
-                  <p>
-                    Cuota total referencial: <strong>{fmt(simulation.calculation.cuotaReferencial)}</strong>
-                  </p>
-                  <p>
-                    Comision total: <strong>{fmt(simulation.calculation.totalComision)}</strong>
-                  </p>
-                  <p>
-                    Tasas aplicadas: Vida {simulation.rates.seguroVidaPct}% | Danos {simulation.rates.seguroDanosPct}% | Comision {simulation.rates.comisionPct}%
-                  </p>
-                  <p>
-                    Frecuencia: <strong>{frequency}</strong> | Numero de cuotas: <strong>{simulation.amortization.length}</strong>
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="border-gray-200 shadow-xl">
-            <CardHeader>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <CardTitle className="text-base sm:text-lg">Plan de amortizacion proyectada</CardTitle>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="border-gray-300"
-                    onClick={printAmortization}
-                    disabled={amortizationRows.length === 0}
-                  >
-                    Imprimir
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="border-gray-300"
-                    onClick={downloadAmortizationCsv}
-                    disabled={amortizationRows.length === 0}
-                  >
-                    Descargar
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="rounded-md border border-gray-200">
-                <Table className="min-w-[760px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Cuota</TableHead>
-                      <TableHead>Fecha</TableHead>
-                      <TableHead className="text-right">Capital</TableHead>
-                      <TableHead className="text-right">Interes</TableHead>
-                      <TableHead className="text-right">Seg. Vida</TableHead>
-                      <TableHead className="text-right">Seg. Danos</TableHead>
-                      <TableHead className="text-right">Cuota Total</TableHead>
-                      <TableHead className="text-right">Saldo</TableHead>
-                      <TableHead>Estado</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {amortizationRows.map((r) => (
-                      <TableRow key={r.numeroCuota}>
-                        <TableCell className="whitespace-nowrap">{r.numeroCuota}</TableCell>
-                        <TableCell className="whitespace-nowrap">{new Date(r.fechaVencimiento).toLocaleDateString(dateLocale)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-right">{fmt(r.capital)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-right">{fmt(r.interes)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-right">{fmt(r.seguroVida)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-right">{fmt(r.seguroDanos)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-right font-semibold">{fmt(r.cuotaTotal)}</TableCell>
-                        <TableCell className="whitespace-nowrap text-right">{fmt(r.saldoCapital)}</TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <span className="rounded-full bg-yellow-100 px-2 py-1 text-xs font-medium text-yellow-800">
-                            Pendiente
-                          </span>
-                        </TableCell>
+                {/* Vista Tablet/Desktop: Tabla contenida sin desbordar */}
+                <div className="hidden overflow-x-auto rounded-2xl border border-border sm:block">
+                  <Table className="min-w-[720px]">
+                    <TableHeader>
+                      <TableRow className="border-border hover:bg-transparent">
+                        <TableHead>#</TableHead>
+                        <TableHead>Fecha</TableHead>
+                        <TableHead className="text-right">Capital</TableHead>
+                        <TableHead className="text-right">Interes</TableHead>
+                        <TableHead className="text-right">Seg. Vida</TableHead>
+                        <TableHead className="text-right">Seg. Danos</TableHead>
+                        <TableHead className="text-right">Cuota Total</TableHead>
+                        <TableHead className="text-right">Saldo</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+                    </TableHeader>
+                    <TableBody>
+                      {amortizationRows.map((r) => (
+                        <TableRow key={r.numeroCuota} className="border-border tabular-nums">
+                          <TableCell className="whitespace-nowrap font-bold">{r.numeroCuota}</TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">
+                            {new Date(r.fechaVencimiento).toLocaleDateString(dateLocale)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{fmt(r.capital)}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right">{fmt(r.interes)}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right text-muted-foreground">
+                            {fmt(r.seguroVida)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right text-muted-foreground">
+                            {fmt(r.seguroDanos)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right font-bold text-primary dark:text-[#A78BFA]">
+                            {fmt(r.cuotaTotal)}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right text-muted-foreground">
+                            {fmt(r.saldoCapital)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </AppLayout>

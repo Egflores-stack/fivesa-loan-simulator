@@ -442,7 +442,7 @@ const Reports = () => {
       subtitle="Estado de cuenta por credito con cuotas canceladas y pendientes"
     >
       <div className="space-y-6">
-        <Card className="border-gray-200 shadow-xl">
+        <Card className="osmo-card">
           <CardHeader>
             <CardTitle className="text-base sm:text-lg">Generar estado de cuenta</CardTitle>
             <CardDescription>
@@ -502,7 +502,7 @@ const Reports = () => {
           </CardContent>
         </Card>
 
-        <Card className="border-gray-200 shadow-xl">
+        <Card className="osmo-card">
           <CardHeader>
             <CardTitle className="text-base sm:text-lg">Compartir en aplicaciones</CardTitle>
             <CardDescription>
@@ -545,30 +545,30 @@ const Reports = () => {
 
         {statement?.loan && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card className="border-gray-200 shadow-xl">
+            <Card className="osmo-card">
               <CardContent className="p-5">
                 <p className="text-sm text-gray-500">Credito</p>
-                <p className="mt-1 truncate text-xl font-bold text-gray-900">
+                <p className="mt-1 truncate text-xl font-bold text-foreground">
                   {statement.loan.codigo || "-"}
                 </p>
               </CardContent>
             </Card>
-            <Card className="border-gray-200 shadow-xl">
+            <Card className="osmo-card">
               <CardContent className="p-5">
                 <p className="text-sm text-gray-500">Cuotas canceladas</p>
                 <p className="mt-1 text-xl font-bold text-emerald-700">{summary.canceladas}</p>
               </CardContent>
             </Card>
-            <Card className="border-gray-200 shadow-xl">
+            <Card className="osmo-card">
               <CardContent className="p-5">
                 <p className="text-sm text-gray-500">Cuotas pendientes</p>
                 <p className="mt-1 text-xl font-bold text-amber-700">{summary.pendientes}</p>
               </CardContent>
             </Card>
-            <Card className="border-gray-200 shadow-xl">
+            <Card className="osmo-card">
               <CardContent className="p-5">
                 <p className="text-sm text-gray-500">Saldo pendiente</p>
-                <p className="mt-1 truncate text-xl font-bold text-gray-900">
+                <p className="mt-1 truncate text-xl font-bold text-foreground">
                   {fmt(summary.totalPendiente)}
                 </p>
               </CardContent>
@@ -576,7 +576,7 @@ const Reports = () => {
           </div>
         )}
 
-        <Card className="border-gray-200 shadow-xl">
+        <Card className="osmo-card">
           <CardHeader>
             <CardTitle className="text-base sm:text-lg">Detalle de cuotas</CardTitle>
             <CardDescription>
