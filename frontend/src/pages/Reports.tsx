@@ -11,7 +11,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
 import { formatCompanyCurrency } from "@/lib/companyApi";
 import { getLoanDetails, getLoans, registerInstallmentPayment } from "@/lib/dashboardApi";
-import { Mail, Send, Share2 } from "lucide-react";
+import { FileDown, Mail, Send, Share2 } from "lucide-react";
+import { createReportPdfFile, downloadReportPdf } from "@/lib/pdfGenerator";
 
 type LoanOption = {
   id: number;
@@ -284,21 +285,67 @@ const Reports = () => {
     URL.revokeObjectURL(url);
   };
 
+  const buildStatementPdfPayload = () => {
+    if (!statement?.loan) return null;
+    return {
+      title: "Estado de Cuenta de Credito",
+      subtitle: `Credito ${statement.loan.codigo || "-"} — Cliente: ${statement.loan.cliente_nombre || "-"}`,
+      companyName,
+      generatedDate: new Date().toLocaleDateString(dateLocale),
+      summaryItems: [
+        { label: "Cuotas canceladas", value: String(summary.canceladas) },
+        { label: "Cuotas pendientes", value: String(summary.pendientes) },
+        { label: "Total cancelado", value: fmt(summary.totalCancelado) },
+        { label: "Total pendiente", value: fmt(summary.totalPendiente) },
+      ],
+      columns: [
+        "Cuota",
+        "Vencimiento",
+        "Capital",
+        "Interes",
+        "Seg. Vida",
+        "Seg. Danos",
+        "Cuota Total",
+        "Saldo",
+        "Estado",
+        "Fecha Pago",
+      ],
+      rows: amortizationRows.map((row) => [
+        String(row.numero_cuota),
+        row.fecha_vencimiento ? new Date(row.fecha_vencimiento).toLocaleDateString(dateLocale) : "-",
+        fmt(Number(row.capital || 0)),
+        fmt(Number(row.interes || 0)),
+        fmt(Number(row.seguro_vida || 0)),
+        fmt(Number(row.seguro_danos || 0)),
+        fmt(Number(row.cuota_total || 0)),
+        fmt(Number(row.saldo_capital || 0)),
+        normalizeInstallmentStatus(row.estado),
+        row.fecha_pago ? new Date(row.fecha_pago).toLocaleDateString(dateLocale) : "-",
+      ]),
+    };
+  };
+
+  const downloadStatementPdf = () => {
+    const payload = buildStatementPdfPayload();
+    if (!payload || amortizationRows.length === 0 || !statement?.loan) return;
+    downloadReportPdf(payload, `estado-cuenta-${statement.loan.codigo || "credito"}.pdf`);
+  };
+
   const shareStatement = async () => {
     if (!statement?.loan || amortizationRows.length === 0) return;
 
-    const csv = buildStatementCsv();
-    if (!csv || !navigator.share) {
+    const payload = buildStatementPdfPayload();
+    if (!payload || !navigator.share) {
       toast({
         title: "Compartir no disponible",
-        description: "Tu navegador no soporta compartir archivos directamente.",
+        description: "Tu navegador no soporta compartir archivos directamente. Usa Descargar PDF.",
         variant: "destructive",
       });
       return;
     }
 
-    const fileName = `estado-cuenta-${statement.loan.codigo || "credito"}.csv`;
-    const file = new File([csv], fileName, { type: "text/csv;charset=utf-8;" });
+    const fileName = `estado-cuenta-${statement.loan.codigo || "credito"}.pdf`;
+    const file = createReportPdfFile(payload, fileName);
 
     try {
       const shareData = {
@@ -316,7 +363,7 @@ const Reports = () => {
       if (error instanceof Error && error.message === "FILES_NOT_SUPPORTED") {
         toast({
           title: "Compartir archivo no disponible",
-          description: "Puedes usar Descargar y luego adjuntarlo manualmente.",
+          description: "Puedes usar Descargar PDF y luego adjuntarlo manualmente.",
           variant: "destructive",
         });
         return;
@@ -328,7 +375,7 @@ const Reports = () => {
 
       toast({
         title: "No se pudo compartir",
-        description: "Intenta descargar el archivo o usar WhatsApp, Telegram o Correo.",
+        description: "Intenta descargar el PDF o usar WhatsApp, Telegram o Correo.",
         variant: "destructive",
       });
     }
@@ -472,18 +519,27 @@ const Reports = () => {
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
-                variant="outline"
-                className="border-gray-300"
-                onClick={shareStatement}
+                className="osmo-glow rounded-full bg-primary font-bold text-primary-foreground hover:bg-primary/90"
+                onClick={downloadStatementPdf}
                 disabled={!statement?.loan || amortizationRows.length === 0}
               >
-                <Share2 className="mr-2 h-4 w-4" />
-                Compartir
+                <FileDown className="mr-2 h-4 w-4" />
+                Descargar PDF
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                className="border-gray-300"
+                className="rounded-full border-border"
+                onClick={shareStatement}
+                disabled={!statement?.loan || amortizationRows.length === 0}
+              >
+                <Share2 className="mr-2 h-4 w-4" />
+                Compartir PDF
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full border-border"
                 onClick={printStatement}
                 disabled={!statement?.loan || amortizationRows.length === 0}
               >
@@ -492,11 +548,11 @@ const Reports = () => {
               <Button
                 type="button"
                 variant="outline"
-                className="border-gray-300"
+                className="rounded-full border-border"
                 onClick={downloadStatementCsv}
                 disabled={!statement?.loan || amortizationRows.length === 0}
               >
-                Descargar
+                CSV
               </Button>
             </div>
           </CardContent>

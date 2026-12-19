@@ -210,7 +210,7 @@ const Login = () => {
             </div>
             <div className="min-w-0">
               <h1 className="truncate text-2xl font-bold text-foreground sm:text-3xl md:text-4xl">
-                <span className="text-primary dark:text-[#A78BFA]">
+                <span className="text-primary dark:text-foreground">
                   {brandName}
                 </span>
               </h1>

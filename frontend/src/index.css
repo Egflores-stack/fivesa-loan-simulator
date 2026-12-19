@@ -8,114 +8,114 @@
 
 @layer base {
   :root {
-    /* Credia × Osmo Light */
-    --background: 228 24% 97%;
-    --foreground: 225 22% 8%;
+    /* Credia — Blanco puro + Gris pizarra elegante (Stripe / Notion) */
+    --background: 210 20% 98%;
+    --foreground: 222 47% 11%;
 
     --card: 0 0% 100%;
-    --card-foreground: 225 22% 8%;
+    --card-foreground: 222 47% 11%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 225 22% 8%;
+    --popover-foreground: 222 47% 11%;
 
-    /* Primary: Osmo Electric Violet #6C47FF */
-    --primary: 252 100% 64%;
+    /* Primary: Gris Pizarra / Carbón Elegante #0F172A */
+    --primary: 222 47% 11%;
     --primary-foreground: 0 0% 100%;
 
     /* Secondary */
-    --secondary: 228 24% 94%;
-    --secondary-foreground: 225 22% 14%;
+    --secondary: 210 20% 95%;
+    --secondary-foreground: 222 47% 11%;
 
-    --muted: 228 22% 94%;
-    --muted-foreground: 220 9% 46%;
+    --muted: 210 20% 95%;
+    --muted-foreground: 215 16% 47%;
 
     /* Accent */
-    --accent: 252 100% 96%;
-    --accent-foreground: 252 84% 52%;
+    --accent: 210 20% 94%;
+    --accent-foreground: 222 47% 11%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 229 22% 90%;
-    --input: 229 22% 90%;
-    --ring: 252 100% 64%;
+    --border: 214 20% 89%;
+    --input: 214 20% 89%;
+    --ring: 222 47% 11%;
 
     --radius: 1rem;
 
-    /* Custom CREDIA tokens */
-    --credia-blue: 252 100% 64%;
-    --credia-cyan: 256 100% 72%;
-    --credia-teal: 160 84% 39%;
-    --credia-blue-light: 252 100% 96%;
-    --credia-cyan-light: 256 100% 95%;
-    --credia-teal-light: 160 84% 94%;
+    /* Custom CREDIA tokens (Slate Neutro) */
+    --credia-blue: 222 47% 11%;
+    --credia-cyan: 215 25% 27%;
+    --credia-teal: 215 16% 47%;
+    --credia-blue-light: 210 20% 95%;
+    --credia-cyan-light: 210 20% 96%;
+    --credia-teal-light: 210 20% 96%;
 
     /* Gradients */
-    --gradient-primary: linear-gradient(135deg, #6C47FF, #8B6EFF);
-    --gradient-hero: radial-gradient(120% 120% at 10% 0%, #6C47FF 0%, #3B1FD6 65%, #1F126B 100%);
-    --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(228 24% 98%) 100%);
+    --gradient-primary: linear-gradient(135deg, #0F172A, #334155);
+    --gradient-hero: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+    --gradient-card: linear-gradient(180deg, #FFFFFF 0%, #FAFBFC 100%);
 
     /* Shadows */
-    --shadow-sm: 0 1px 2px 0 rgba(15, 17, 23, 0.04);
-    --shadow-md: 0 8px 20px -6px rgba(15, 17, 23, 0.08);
-    --shadow-lg: 0 16px 30px -10px rgba(108, 71, 255, 0.14);
-    --shadow-xl: 0 20px 35px -12px rgba(108, 71, 255, 0.18);
-    --shadow-glow: 0 10px 30px -10px rgba(108, 71, 255, 0.45);
+    --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 6px 18px -6px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 12px 28px -10px rgba(15, 23, 42, 0.1);
+    --shadow-xl: 0 18px 32px -12px rgba(15, 23, 42, 0.12);
+    --shadow-glow: 0 6px 18px -6px rgba(15, 23, 42, 0.25);
 
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 225 22% 14%;
-    --sidebar-primary: 252 100% 64%;
+    --sidebar-foreground: 222 47% 11%;
+    --sidebar-primary: 222 47% 11%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 252 100% 96%;
-    --sidebar-accent-foreground: 252 84% 52%;
-    --sidebar-border: 229 22% 91%;
-    --sidebar-ring: 252 100% 64%;
+    --sidebar-accent: 210 20% 95%;
+    --sidebar-accent-foreground: 222 47% 11%;
+    --sidebar-border: 214 20% 90%;
+    --sidebar-ring: 222 47% 11%;
   }
 
   .dark {
-    /* Credia × Osmo Dark */
-    --background: 228 20% 5%;
+    /* Credia Dark — Carbón Pizarra Sobrio */
+    --background: 222 28% 7%;
     --foreground: 210 40% 98%;
 
-    --card: 229 22% 10%;
+    --card: 222 24% 11%;
     --card-foreground: 210 40% 98%;
 
-    --popover: 229 22% 10%;
+    --popover: 222 24% 11%;
     --popover-foreground: 210 40% 98%;
 
-    --primary: 252 100% 64%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 210 40% 98%;
+    --primary-foreground: 222 47% 11%;
 
-    --secondary: 228 22% 14%;
+    --secondary: 220 20% 15%;
     --secondary-foreground: 210 40% 98%;
 
-    --muted: 228 22% 14%;
-    --muted-foreground: 226 18% 62%;
+    --muted: 220 20% 15%;
+    --muted-foreground: 215 16% 62%;
 
-    --accent: 252 45% 18%;
-    --accent-foreground: 255 92% 76%;
+    --accent: 220 20% 17%;
+    --accent-foreground: 210 40% 98%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 228 22% 18%;
-    --input: 228 22% 18%;
-    --ring: 252 100% 64%;
+    --border: 218 20% 19%;
+    --input: 218 20% 19%;
+    --ring: 210 40% 98%;
 
-    --credia-blue-light: 252 45% 18%;
-    --credia-cyan-light: 256 45% 20%;
-    --credia-teal-light: 160 50% 16%;
+    --credia-blue-light: 220 20% 16%;
+    --credia-cyan-light: 220 20% 18%;
+    --credia-teal-light: 220 20% 16%;
 
-    --gradient-hero: radial-gradient(120% 120% at 10% 0%, #3B2299 0%, #17142B 55%, #11131C 100%);
+    --gradient-hero: linear-gradient(180deg, #161C26 0%, #11161F 100%);
 
-    --sidebar-background: 225 22% 7%;
+    --sidebar-background: 222 26% 9%;
     --sidebar-foreground: 210 40% 96%;
-    --sidebar-primary: 252 100% 64%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 252 45% 18%;
-    --sidebar-accent-foreground: 255 92% 76%;
-    --sidebar-border: 228 22% 18%;
-    --sidebar-ring: 252 100% 64%;
+    --sidebar-primary: 210 40% 98%;
+    --sidebar-primary-foreground: 222 47% 11%;
+    --sidebar-accent: 220 20% 16%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 218 20% 19%;
+    --sidebar-ring: 210 40% 98%;
   }
 }
 
@@ -253,7 +253,7 @@
 
 .osmo-hero {
   background: var(--gradient-hero);
-  color: #ffffff;
+  @apply border border-border text-card-foreground shadow-sm;
 }
 
 .osmo-glow {

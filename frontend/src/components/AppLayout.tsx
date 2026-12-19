@@ -50,7 +50,7 @@ const mobileQuickTabs = [
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition ${
     isActive
-      ? "bg-primary/15 text-primary dark:text-[#A78BFA]"
+      ? "bg-primary/15 text-primary dark:text-foreground"
       : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
   }`;
 
@@ -144,7 +144,7 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
         <div className="mb-5 rounded-2xl border border-border bg-muted/40 p-3.5">
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-medium text-muted-foreground">Tipo de cambio</span>
-            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary dark:text-[#A78BFA]">
+            <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary dark:text-foreground">
               {currencyCode}
             </span>
           </div>
@@ -179,9 +179,9 @@ const SidebarContent = ({ onNavigate }: { onNavigate?: () => void }) => {
         >
           <span className="flex items-center gap-2">
             {theme === "dark" ? <Moon className="h-4 w-4 text-primary" /> : <Sun className="h-4 w-4 text-amber-500" />}
-            {theme === "dark" ? "Modo Osmo Dark" : "Modo Osmo Light"}
+            {theme === "dark" ? "Modo Oscuro" : "Modo Claro"}
           </span>
-          <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary dark:text-[#A78BFA]">
+          <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary dark:text-foreground">
             Cambiar
           </span>
         </button>
@@ -326,7 +326,7 @@ const AppLayout = ({ title, subtitle, children }: AppLayoutProps) => {
                   end={Boolean(tab.end)}
                   className={({ isActive }) =>
                     `flex flex-col items-center gap-1 rounded-2xl py-1.5 text-[11px] font-semibold transition ${
-                      isActive ? "text-primary dark:text-[#A78BFA]" : "text-muted-foreground"
+                      isActive ? "text-primary dark:text-foreground" : "text-muted-foreground"
                     }`
                   }
                 >

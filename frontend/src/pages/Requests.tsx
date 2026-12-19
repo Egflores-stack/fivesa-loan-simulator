@@ -769,8 +769,8 @@ const Requests = () => {
                     <p className="truncate text-base font-bold text-foreground sm:text-lg">{simulationDraft.tipo_credito}</p>
                   </div>
                   <div className="rounded-2xl border border-primary/30 bg-primary/15 p-3">
-                    <p className="text-xs text-primary dark:text-[#A78BFA]">Cuota</p>
-                    <p className="truncate text-base font-extrabold tabular-nums text-primary dark:text-[#A78BFA] sm:text-lg">{fmt(simulationDraft.calculation.cuotaReferencial)}</p>
+                    <p className="text-xs text-primary dark:text-foreground">Cuota</p>
+                    <p className="truncate text-base font-extrabold tabular-nums text-primary dark:text-foreground sm:text-lg">{fmt(simulationDraft.calculation.cuotaReferencial)}</p>
                   </div>
                 </div>
               ) : null}
@@ -783,7 +783,7 @@ const Requests = () => {
             </Alert>
           )}
           {existingClientNotice && (
-            <Alert className="rounded-2xl border-primary/30 bg-primary/10 text-primary dark:text-[#A78BFA]">
+            <Alert className="rounded-2xl border-primary/30 bg-primary/10 text-primary dark:text-foreground">
               <AlertDescription>{existingClientNotice}</AlertDescription>
             </Alert>
           )}
@@ -1139,7 +1139,7 @@ const Requests = () => {
                     </div>
                     <div className="text-right">
                       <span className="text-muted-foreground">Cuota: </span>
-                      <strong className="tabular-nums text-primary dark:text-[#A78BFA]">{fmt(l.cuota_referencial ?? 0)}</strong>
+                      <strong className="tabular-nums text-primary dark:text-foreground">{fmt(l.cuota_referencial ?? 0)}</strong>
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -1220,7 +1220,7 @@ const Requests = () => {
                       <TableCell className="whitespace-nowrap text-right font-semibold">{fmt(l.monto_solicitado)}</TableCell>
                       <TableCell className="whitespace-nowrap text-right">{l.tasa_interes.toFixed(2)}%</TableCell>
                       <TableCell className="whitespace-nowrap text-right">{l.plazo_meses}</TableCell>
-                      <TableCell className="whitespace-nowrap text-right font-semibold text-primary dark:text-[#A78BFA]">{fmt(l.cuota_referencial ?? 0)}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right font-semibold text-primary dark:text-foreground">{fmt(l.cuota_referencial ?? 0)}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         <span
                           className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${

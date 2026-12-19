@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Download, Minus, Plus, Printer, RefreshCw } from "lucide-react";
+import { ArrowRight, Download, FileDown, Minus, Plus, Printer, RefreshCw } from "lucide-react";
+import { downloadReportPdf } from "@/lib/pdfGenerator";
 import AppLayout from "@/components/AppLayout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -151,7 +152,7 @@ const Simulator = () => {
           plazo_meses: termMonths,
           frecuencia: frequency,
           tasa_interes: annualRate,
-          comisionPct,
+          comisionPct: commissionPct,
           firstDueDate,
         });
         if (!cancelled) {
@@ -214,6 +215,45 @@ const Simulator = () => {
       amortizationRows.reduce((sum, row) => sum + Number(row.cuotaTotal || 0), 0),
     [simulation, amortizationRows],
   );
+
+  const downloadAmortizationPdf = () => {
+    if (amortizationRows.length === 0 || !simulation?.calculation) return;
+    downloadReportPdf(
+      {
+        title: "Simulacion de Credito — Plan Proyectado",
+        subtitle: `Tipo: ${loanType} · Frecuencia: ${frequency} · Plazo: ${termMonths} meses`,
+        companyName: company?.nombre || "Credia",
+        generatedDate: new Date().toLocaleDateString(dateLocale),
+        summaryItems: [
+          { label: "Monto solicitado", value: fmt(amount) },
+          { label: "Cuota referencial", value: fmt(simulation.calculation.cuotaReferencial) },
+          { label: "Comision desembolso", value: fmt(simulation.calculation.totalComision) },
+          { label: "Total proyectado", value: fmt(totalProjected) },
+        ],
+        columns: [
+          "Cuota",
+          "Fecha",
+          "Capital",
+          "Interes",
+          "Seg. Vida",
+          "Seg. Danos",
+          "Cuota Total",
+          "Saldo",
+        ],
+        rows: amortizationRows.map((row) => [
+          String(row.numeroCuota),
+          new Date(row.fechaVencimiento).toLocaleDateString(dateLocale),
+          fmt(row.capital),
+          fmt(row.interes),
+          fmt(row.seguroVida),
+          fmt(row.seguroDanos),
+          fmt(row.cuotaTotal),
+          fmt(row.saldoCapital),
+        ]),
+      },
+      "simulacion-credito.pdf",
+    );
+  };
 
   const downloadAmortizationCsv = () => {
     if (amortizationRows.length === 0) return;
@@ -336,7 +376,7 @@ const Simulator = () => {
           <div className="osmo-card p-5 sm:p-6">
             <div className="mb-4 flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-muted-foreground">Monto a financiar</span>
-              <span className="rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-bold text-primary dark:text-[#A78BFA]">
+              <span className="rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-bold text-primary dark:text-foreground">
                 {currencyCode}
               </span>
             </div>
@@ -555,16 +595,16 @@ const Simulator = () => {
 
         {/* Columna Derecha: Hero Cuota + Plan de Pagos (con min-w-0!) */}
         <div className="min-w-0 space-y-5 xl:col-span-7">
-          {/* Hero Summary Card estilo Osmo */}
-          <div className="osmo-hero rounded-3xl p-6 shadow-xl">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/80">
-              <span>Cuota referencial ({frequency})</span>
-              <span className="rounded-full bg-white/15 px-3 py-1 font-bold">
+          {/* Hero Summary Card estilo limpio Stripe/Notion */}
+          <div className="osmo-hero rounded-3xl p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="font-semibold">Cuota referencial ({frequency})</span>
+              <span className="rounded-full bg-muted px-3 py-1 font-bold text-foreground">
                 {amortizationRows.length} cuotas
               </span>
             </div>
 
-            <p className="mt-2 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+            <p className="mt-2 text-3xl font-extrabold tracking-tight tabular-nums text-foreground sm:text-4xl">
               {loadingSimulation
                 ? "Calculando..."
                 : simulation?.calculation
@@ -573,32 +613,32 @@ const Simulator = () => {
             </p>
 
             {firstInstallment && simulation?.calculation && (
-              <div className="mt-5 space-y-2 rounded-2xl bg-black/20 p-4 text-xs backdrop-blur-sm">
+              <div className="mt-5 space-y-2 rounded-2xl border border-border bg-muted/40 p-4 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-white/75">Capital (1ra cuota)</span>
-                  <strong className="tabular-nums">{fmt(firstInstallment.capital)}</strong>
+                  <span className="text-muted-foreground">Capital (1ra cuota)</span>
+                  <strong className="tabular-nums text-foreground">{fmt(firstInstallment.capital)}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/75">Interes (1ra cuota)</span>
-                  <strong className="tabular-nums">{fmt(firstInstallment.interes)}</strong>
+                  <span className="text-muted-foreground">Interes (1ra cuota)</span>
+                  <strong className="tabular-nums text-foreground">{fmt(firstInstallment.interes)}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/75">Seguro vida ({simulation.rates.seguroVidaPct}%)</span>
-                  <strong className="tabular-nums">{fmt(firstInstallment.seguroVida)}</strong>
+                  <span className="text-muted-foreground">Seguro vida ({simulation.rates.seguroVidaPct}%)</span>
+                  <strong className="tabular-nums text-foreground">{fmt(firstInstallment.seguroVida)}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/75">Seguro danos ({simulation.rates.seguroDanosPct}%)</span>
-                  <strong className="tabular-nums">{fmt(firstInstallment.seguroDanos)}</strong>
+                  <span className="text-muted-foreground">Seguro danos ({simulation.rates.seguroDanosPct}%)</span>
+                  <strong className="tabular-nums text-foreground">{fmt(firstInstallment.seguroDanos)}</strong>
                 </div>
-                <div className="flex justify-between border-t border-white/15 pt-2">
-                  <span className="text-white/75">Comision desembolso ({simulation.rates.comisionPct}%)</span>
-                  <strong className="tabular-nums text-emerald-300">
+                <div className="flex justify-between border-t border-border pt-2">
+                  <span className="text-muted-foreground">Comision desembolso ({simulation.rates.comisionPct}%)</span>
+                  <strong className="tabular-nums text-foreground">
                     {fmt(simulation.calculation.totalComision)}
                   </strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/75">Total proyectado</span>
-                  <strong className="tabular-nums">{fmt(totalProjected)}</strong>
+                  <span className="text-muted-foreground">Total proyectado</span>
+                  <strong className="tabular-nums text-foreground">{fmt(totalProjected)}</strong>
                 </div>
               </div>
             )}
@@ -607,7 +647,7 @@ const Simulator = () => {
               type="button"
               disabled={!simulation || loadingSimulation}
               onClick={launchApplication}
-              className="mt-5 h-12 w-full rounded-full bg-white text-sm font-extrabold text-[#11131C] shadow-lg transition hover:bg-white/95 disabled:opacity-50"
+              className="osmo-glow mt-5 h-12 w-full rounded-full bg-primary text-sm font-extrabold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
             >
               {loadingSimulation ? (
                 "Calculando..."
@@ -632,6 +672,16 @@ const Simulator = () => {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="rounded-full bg-primary font-bold text-primary-foreground hover:bg-primary/90"
+                  onClick={downloadAmortizationPdf}
+                  disabled={amortizationRows.length === 0}
+                >
+                  <FileDown className="mr-1.5 h-3.5 w-3.5" />
+                  PDF
+                </Button>
                 <Button
                   type="button"
                   size="sm"
@@ -671,7 +721,7 @@ const Simulator = () => {
                       className="flex items-center justify-between gap-3 rounded-2xl bg-muted/40 p-3.5"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-extrabold text-primary dark:text-[#A78BFA]">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-extrabold text-primary dark:text-foreground">
                           #{r.numeroCuota}
                         </div>
                         <div className="min-w-0">
@@ -725,7 +775,7 @@ const Simulator = () => {
                           <TableCell className="whitespace-nowrap text-right text-muted-foreground">
                             {fmt(r.seguroDanos)}
                           </TableCell>
-                          <TableCell className="whitespace-nowrap text-right font-bold text-primary dark:text-[#A78BFA]">
+                          <TableCell className="whitespace-nowrap text-right font-bold text-primary dark:text-foreground">
                             {fmt(r.cuotaTotal)}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-right text-muted-foreground">

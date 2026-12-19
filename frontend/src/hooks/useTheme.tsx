@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 
 export type ThemeMode = "dark" | "light";
 
-const THEME_STORAGE_KEY = "credia_theme";
+const THEME_STORAGE_KEY = "credia_theme_v2";
 
 type ThemeContextValue = {
   theme: ThemeMode;
@@ -13,10 +13,10 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 const getInitialTheme = (): ThemeMode => {
-  if (typeof window === "undefined") return "dark";
+  if (typeof window === "undefined") return "light";
   const stored = localStorage.getItem(THEME_STORAGE_KEY);
   if (stored === "light" || stored === "dark") return stored;
-  return "dark";
+  return "light";
 };
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {

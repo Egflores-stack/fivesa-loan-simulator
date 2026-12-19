@@ -97,14 +97,14 @@ const Dashboard = () => {
       subtitle={`Resumen de cartera y actividad comercial${company ? ` — ${company.nombre}` : ""}`}
     >
       <div className="space-y-6">
-        {/* Hero Wallet Card estilo Osmo */}
-        <div className="osmo-hero rounded-3xl p-6 shadow-xl sm:p-7">
+        {/* Hero Card limpio estilo Stripe/Notion */}
+        <div className="osmo-hero rounded-3xl p-6 sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-white/75">
+              <p className="text-xs font-semibold text-muted-foreground">
                 {primaryCard?.title || "Resumen de cartera"}
               </p>
-              <p className="mt-1.5 truncate text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
+              <p className="mt-1.5 truncate text-3xl font-extrabold tracking-tight tabular-nums text-foreground sm:text-4xl">
                 {loading ? "Cargando..." : primaryCard?.value || "—"}
               </p>
             </div>
@@ -112,8 +112,8 @@ const Dashboard = () => {
             <Button
               type="button"
               size="sm"
-              variant="secondary"
-              className="rounded-full bg-white/15 text-white hover:bg-white/25"
+              variant="outline"
+              className="rounded-full border-border"
               onClick={loadData}
               disabled={loading}
             >
@@ -122,32 +122,32 @@ const Dashboard = () => {
             </Button>
           </div>
 
-          {/* Acciones rápidas estilo Osmo */}
+          {/* Acciones rápidas limpias */}
           <div className="mt-6 grid grid-cols-2 gap-2.5 sm:max-w-lg sm:grid-cols-4">
             <Link
               to="/simulator"
-              className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-xs font-bold text-white transition hover:bg-white/20"
+              className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-muted/40 py-3 text-xs font-bold text-foreground transition hover:bg-muted"
             >
               <Calculator className="h-5 w-5" />
               <span>Simular</span>
             </Link>
             <Link
               to="/requests/new"
-              className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-xs font-bold text-white transition hover:bg-white/20"
+              className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-muted/40 py-3 text-xs font-bold text-foreground transition hover:bg-muted"
             >
               <FilePlus2 className="h-5 w-5" />
               <span>Solicitar</span>
             </Link>
             <Link
               to="/requests"
-              className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-xs font-bold text-white transition hover:bg-white/20"
+              className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-muted/40 py-3 text-xs font-bold text-foreground transition hover:bg-muted"
             >
               <FileText className="h-5 w-5" />
               <span>Bandeja</span>
             </Link>
             <Link
               to="/clients"
-              className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-xs font-bold text-white transition hover:bg-white/20"
+              className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-muted/40 py-3 text-xs font-bold text-foreground transition hover:bg-muted"
             >
               <Users className="h-5 w-5" />
               <span>Clientes</span>
@@ -161,7 +161,7 @@ const Dashboard = () => {
             const Icon = iconMap[card.icon as keyof typeof iconMap] ?? FileText;
             return (
               <div key={`${card.title}-${idx}`} className="osmo-card p-5">
-                <div className="mb-3 inline-flex rounded-2xl bg-primary/15 p-2.5 text-primary dark:text-[#A78BFA]">
+                <div className="mb-3 inline-flex rounded-2xl bg-primary/15 p-2.5 text-primary dark:text-foreground">
                   <Icon className="h-5 w-5" />
                 </div>
                 <p className="text-xs font-semibold text-muted-foreground">{card.title}</p>
@@ -193,7 +193,7 @@ const Dashboard = () => {
                   />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="aprobados" name="Aprobados" fill="#10b981" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="pendientes" name="Pendientes" fill="#6C47FF" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="pendientes" name="Pendientes" fill="#f59e0b" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="rechazados" name="Rechazados" fill="#f43f5e" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -205,7 +205,7 @@ const Dashboard = () => {
         <div className="osmo-card p-5 sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-2">
             <h3 className="text-base font-bold text-foreground">Solicitudes recientes</h3>
-            <Link to="/requests" className="text-xs font-bold text-primary hover:underline dark:text-[#A78BFA]">
+            <Link to="/requests" className="text-xs font-bold text-primary hover:underline dark:text-emerald-400">
               Ver todas →
             </Link>
           </div>
@@ -220,7 +220,7 @@ const Dashboard = () => {
                   className="flex items-center justify-between gap-3 rounded-2xl bg-muted/40 p-3.5 transition hover:bg-muted/70"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-extrabold text-primary dark:text-[#A78BFA]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-extrabold text-primary dark:text-foreground">
                       {getInitials(item.cliente)}
                     </div>
                     <div className="min-w-0">
